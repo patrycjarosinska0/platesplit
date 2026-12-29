@@ -123,6 +123,9 @@
           <button id="tab-planner" role="tab" data-tab="planner" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
             Weekly Menu
           </button>
+          <button id="tab-builder" role="tab" data-tab="builder" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
+            Build Meal
+          </button>
           <button id="tab-recipes" role="tab" data-tab="recipes" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
             Recipe Book <span id="recipe-count-badge" class="ml-1 text-xs opacity-75"></span>
           </button>
@@ -1336,7 +1339,270 @@
       }
     ];
 
-    const RECIPE_MAP = Object.fromEntries(RECIPES.map(r => [r.id, r]));
+    let RECIPE_MAP = Object.fromEntries(RECIPES.map(r => [r.id, r]));
+
+    function getAllRecipes() {
+      return [...RECIPES, ...(state?.customRecipes || [])];
+    }
+
+    function syncRecipeRegistry() {
+      RECIPE_MAP = Object.fromEntries(getAllRecipes().map(r => [r.id, r]));
+    }
+
+    // =========================================================================
+    // 1B. NO-SCALE INGREDIENT DATABASE (EN + PL aliases, household units)
+    //     Strict rule: ZERO pork except pork neck (karkówka)!
+    // =========================================================================
+    const INGREDIENTS_DB = [
+      // Breads & Carbs
+      { id: 'sourdough', name: 'Sourdough bread', aliases: ['bread', 'chleb', 'chleb na zakwasie', 'toast', 'tost', 'sourdough', 'white bread', 'kromka'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 115, p: 4, c: 22, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'rye-bread', name: 'Rye bread (chleb żytni)', aliases: ['rye', 'żytni', 'chleb żytni', 'dark bread', 'razowy', 'chleb razowy'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 105, p: 3.2, c: 21, f: 0.9, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'graham-roll', name: 'Whole-grain roll (grahamka)', aliases: ['bułka', 'grahamka', 'roll', 'bun', 'bread roll'], unitLabel: 'roll', gramsPerUnit: 65, kcal: 165, p: 6, c: 32, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'ciabatta', name: 'Ciabatta / Kaiser roll (kajzerka)', aliases: ['ciabatta', 'kajzerka', 'baguette', 'bagietka'], unitLabel: 'roll', gramsPerUnit: 60, kcal: 165, p: 5, c: 33, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'tortilla', name: 'Whole-wheat tortilla wrap', aliases: ['tortilla', 'wrap', 'flatbread'], unitLabel: 'wrap', gramsPerUnit: 62, kcal: 185, p: 6, c: 30, f: 4.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'pita', name: 'Whole-wheat pita bread', aliases: ['pita'], unitLabel: 'pita', gramsPerUnit: 65, kcal: 170, p: 6, c: 34, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'cooked-rice', name: 'Cooked rice (jasmine / white)', aliases: ['rice', 'ryż', 'jasmine rice', 'basmati', 'cooked rice'], unitLabel: 'scoop (~1/2 cup)', gramsPerUnit: 100, kcal: 130, p: 2.5, c: 28, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'dry-pasta', name: 'Pasta (spaghetti / penne, dry)', aliases: ['pasta', 'makaron', 'spaghetti', 'penne', 'rigatoni', 'tagliatelle', 'orzo'], unitLabel: 'handful (~80g dry)', gramsPerUnit: 80, kcal: 285, p: 10.5, c: 57, f: 1.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'potatoes', name: 'Potatoes (boiled / roasted)', aliases: ['potato', 'potatoes', 'ziemniak', 'ziemniaki', 'wedges'], unitLabel: 'medium potato', gramsPerUnit: 110, kcal: 85, p: 2.2, c: 19, f: 0.1, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'buckwheat', name: 'Buckwheat groats (kasza gryczana)', aliases: ['kasza', 'kasza gryczana', 'buckwheat'], unitLabel: 'sachet (100g dry)', gramsPerUnit: 100, kcal: 345, p: 13, c: 69, f: 3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'oats', name: 'Oats / Oat flakes', aliases: ['oats', 'oatmeal', 'płatki owsiane', 'owsianka'], unitLabel: 'tbsp', gramsPerUnit: 12, kcal: 45, p: 1.6, c: 7.5, f: 0.8, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'granola', name: 'Crunchy granola', aliases: ['granola', 'musli', 'muesli'], unitLabel: 'tbsp', gramsPerUnit: 15, kcal: 68, p: 1.5, c: 10, f: 2.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+
+      // Proteins (Pork-free except Pork Neck!)
+      { id: 'turkey-slices', name: 'Sliced roasted turkey breast (wędlina z indyka)', aliases: ['turkey', 'turkey breast', 'indyk', 'szynka z indyka', 'wędlina z indyka', 'polędwica z indyka', 'deli turkey', 'poultry'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 22, p: 4.5, c: 0.3, f: 0.4, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'roast-beef', name: 'Sliced lean roast beef / bresaola', aliases: ['roast beef', 'rostbef', 'bresaola', 'deli beef', 'wołowina na kanapki'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 28, p: 5, c: 0.3, f: 0.8, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'chicken-breast', name: 'Chicken breast fillet', aliases: ['chicken', 'chicken breast', 'kurczak', 'pierś z kurczaka', 'drób'], unitLabel: 'fillet (~200g)', gramsPerUnit: 200, kcal: 220, p: 44, c: 0, f: 4, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'chicken-thigh', name: 'Skinless chicken thighs', aliases: ['chicken thigh', 'chicken thighs', 'udka', 'udko z kurczaka'], unitLabel: '2 thighs (~250g)', gramsPerUnit: 250, kcal: 320, p: 47, c: 0, f: 14, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'ground-turkey', name: 'Lean ground turkey', aliases: ['ground turkey', 'mielony indyk', 'indyk mielony'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 310, p: 50, c: 0, f: 12, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'beef-steak', name: 'Beef steak (sirloin / rump)', aliases: ['steak', 'stek', 'beef steak', 'wołowina', 'antrikot', 'polędwica wołowa', 'sirloin', 'rump'], unitLabel: 'steak (~200g)', gramsPerUnit: 200, kcal: 340, p: 46, c: 0, f: 17, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'beef-mince', name: 'Lean beef mince (<10% fat)', aliases: ['beef', 'ground beef', 'beef mince', 'wołowina mielona'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 380, p: 51, c: 0, f: 19, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'pork-neck', name: 'Pork neck (karkówka)', aliases: ['karkówka', 'pork neck'], unitLabel: 'thick slice (~150g)', gramsPerUnit: 150, kcal: 345, p: 27, c: 0, f: 26, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'smoked-salmon', name: 'Cold-smoked salmon (łosoś wędzony)', aliases: ['smoked salmon', 'łosoś wędzony', 'salmon', 'łosoś'], unitLabel: '1/2 pack (100g)', gramsPerUnit: 100, kcal: 175, p: 22, c: 0, f: 9.5, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'fresh-salmon', name: 'Fresh salmon fillet', aliases: ['salmon fillet', 'świeży łosoś', 'filet z łososia'], unitLabel: 'fillet (~175g)', gramsPerUnit: 175, kcal: 340, p: 36, c: 0, f: 21, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'white-fish', name: 'White fish fillet (cod / pollock)', aliases: ['cod', 'dorsz', 'fish', 'ryba', 'mintaj', 'tilapia', 'white fish'], unitLabel: 'fillet (~150g)', gramsPerUnit: 150, kcal: 125, p: 27, c: 0, f: 1, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'tuna-can', name: 'Canned tuna in brine (drained)', aliases: ['tuna', 'tuńczyk', 'canned tuna'], unitLabel: 'can (~120g drained)', gramsPerUnit: 120, kcal: 135, p: 30, c: 0, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'shrimp', name: 'Raw prawns / shrimp', aliases: ['shrimp', 'prawns', 'krewetki'], unitLabel: 'pack (~225g)', gramsPerUnit: 225, kcal: 195, p: 42, c: 1, f: 2, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'egg', name: 'Egg (boiled / fried / scrambled)', aliases: ['egg', 'eggs', 'jajko', 'jajka', 'jajecznica', 'boiled egg', 'fried egg'], unitLabel: 'egg', gramsPerUnit: 55, kcal: 75, p: 6.5, c: 0.5, f: 5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'tofu', name: 'Smoked tofu', aliases: ['tofu', 'smoked tofu', 'tofu wędzone'], unitLabel: '1/2 block (90g)', gramsPerUnit: 90, kcal: 130, p: 14, c: 2, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'edamame', name: 'Shelled edamame beans', aliases: ['edamame'], unitLabel: '1/2 bag (150g)', gramsPerUnit: 150, kcal: 185, p: 18, c: 13, f: 7, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'beans', name: 'White / black beans (canned, drained)', aliases: ['beans', 'fasola', 'cannellini', 'black beans', 'white beans'], unitLabel: '1/2 can (120g)', gramsPerUnit: 120, kcal: 130, p: 8.5, c: 22, f: 0.6, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+
+      // Dairy & Cheese
+      { id: 'cottage-cheese', name: 'Cottage cheese (serek wiejski)', aliases: ['cottage cheese', 'cottage', 'serek wiejski', 'wiejski'], unitLabel: 'tub (200g)', gramsPerUnit: 200, kcal: 195, p: 22, c: 5, f: 10, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'cottage-light', name: 'Light cottage cheese (serek wiejski lekki)', aliases: ['light cottage', 'serek wiejski lekki', 'lekki serek'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 120, p: 16.5, c: 4, f: 4.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'twarog', name: 'Polish curd cheese (twaróg półtłusty)', aliases: ['twaróg', 'twarożek', 'curd cheese', 'quark'], unitLabel: '1/2 block (125g)', gramsPerUnit: 125, kcal: 165, p: 23, c: 4.5, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'skyr', name: 'Natural / Vanilla Skyr', aliases: ['skyr', 'vanilla skyr'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 95, p: 18, c: 6, f: 0.2, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'greek-yogurt', name: 'Greek yogurt (light)', aliases: ['yogurt', 'greek yogurt', 'jogurt', 'jogurt grecki'], unitLabel: 'tbsp (~25g)', gramsPerUnit: 25, kcal: 18, p: 2, c: 1, f: 0.7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'mozzarella-light', name: 'Light mozzarella', aliases: ['mozzarella', 'mozzarella light', 'light mozzarella'], unitLabel: '1/2 ball (62g)', gramsPerUnit: 62, kcal: 105, p: 12.5, c: 1, f: 5.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'yellow-cheese', name: 'Yellow cheese (Gouda / Cheddar)', aliases: ['cheese', 'ser', 'ser żółty', 'cheddar', 'gouda', 'yellow cheese', 'plaster sera'], unitLabel: 'slice (~25g)', gramsPerUnit: 25, kcal: 88, p: 6.2, c: 0.3, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'parmesan', name: 'Grated Parmesan (Parmezan)', aliases: ['parmesan', 'parmezan', 'parmigiano'], unitLabel: 'tbsp (~10g)', gramsPerUnit: 10, kcal: 42, p: 3.8, c: 0, f: 2.9, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'feta', name: 'Light feta cheese', aliases: ['feta'], unitLabel: '1/4 block (50g)', gramsPerUnit: 50, kcal: 95, p: 9.5, c: 1, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'halloumi', name: 'Light halloumi cheese', aliases: ['halloumi'], unitLabel: 'slice (~30g)', gramsPerUnit: 30, kcal: 75, p: 7.5, c: 0.8, f: 4.8, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'cream-cheese', name: 'Cream cheese / Almette / Philadelphia', aliases: ['cream cheese', 'almette', 'philadelphia', 'serek śmietankowy', 'serek kanapkowy'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 50, p: 1.4, c: 0.8, f: 4.6, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+
+      // Spreads, Sauces & Fats
+      { id: 'butter', name: 'Butter (masło)', aliases: ['butter', 'masło'], unitLabel: 'tsp (~5g)', gramsPerUnit: 5, kcal: 37, p: 0, c: 0, f: 4.1, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'olive-oil', name: 'Olive oil (oliwa)', aliases: ['olive oil', 'oliwa', 'oil', 'olej'], unitLabel: 'tsp (~5ml)', gramsPerUnit: 5, kcal: 41, p: 0, c: 0, f: 4.6, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'mayo', name: 'Mayonnaise (majonez)', aliases: ['mayo', 'mayonnaise', 'majonez'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 100, p: 0.2, c: 0.5, f: 11, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'light-mayo', name: 'Light mayonnaise', aliases: ['light mayo', 'majonez lekki'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 45, p: 0.2, c: 1.5, f: 4.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'pesto', name: 'Basil pesto', aliases: ['pesto'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 70, p: 0.8, c: 1, f: 7, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'hummus', name: 'Hummus', aliases: ['hummus'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 48, p: 1.5, c: 3.5, f: 3, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'mustard', name: 'Mustard / Horseradish (musztarda / chrzan)', aliases: ['mustard', 'musztarda', 'horseradish', 'chrzan', 'dijon'], unitLabel: 'tsp (~8g)', gramsPerUnit: 8, kcal: 8, p: 0.3, c: 0.7, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'ketchup', name: 'Ketchup / Tomato salsa', aliases: ['ketchup', 'salsa'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 15, p: 0.2, c: 3.5, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'soy-sauce', name: 'Soy sauce (sos sojowy)', aliases: ['soy sauce', 'sos sojowy', 'teriyaki'], unitLabel: 'tbsp (~15ml)', gramsPerUnit: 15, kcal: 10, p: 1.3, c: 1, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'honey', name: 'Honey (miód)', aliases: ['honey', 'miód'], unitLabel: 'tsp (~7g)', gramsPerUnit: 7, kcal: 22, p: 0, c: 5.8, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'peanut-butter', name: 'Peanut butter (masło orzechowe)', aliases: ['peanut butter', 'masło orzechowe'], unitLabel: 'tsp (~8g)', gramsPerUnit: 8, kcal: 48, p: 2, c: 1.5, f: 4, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'avocado', name: 'Avocado (awokado)', aliases: ['avocado', 'awokado'], unitLabel: '1/2 avocado (~70g)', gramsPerUnit: 70, kcal: 115, p: 1.5, c: 6, f: 10.5, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'nuts', name: 'Walnuts / Almonds (orzechy)', aliases: ['nuts', 'walnuts', 'almonds', 'orzechy', 'migdały'], unitLabel: 'small handful (15g)', gramsPerUnit: 15, kcal: 98, p: 2.5, c: 2, f: 9.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+
+      // Veggies & Fruit
+      { id: 'tomato', name: 'Tomato (pomidor)', aliases: ['tomato', 'tomatoes', 'pomidor', 'pomidory', 'cherry tomatoes', 'pomidorki'], unitLabel: 'medium (~120g)', gramsPerUnit: 120, kcal: 22, p: 1, c: 4.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'cucumber', name: 'Fresh cucumber (ogórek)', aliases: ['cucumber', 'ogórek', 'ogórek świeży'], unitLabel: '1/2 cucumber (~100g)', gramsPerUnit: 100, kcal: 15, p: 0.7, c: 3, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'pickles', name: 'Pickled cucumber (ogórek kiszony)', aliases: ['pickle', 'pickles', 'ogórek kiszony', 'ogórki kiszone', 'kiszony', 'konserwowy'], unitLabel: 'pickle (~40g)', gramsPerUnit: 40, kcal: 6, p: 0.3, c: 1, f: 0.1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'radish', name: 'Radishes (rzodkiewka)', aliases: ['radish', 'radishes', 'rzodkiewka', 'rzodkiewki'], unitLabel: '5 radishes (~50g)', gramsPerUnit: 50, kcal: 8, p: 0.4, c: 1.7, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'bell-pepper', name: 'Bell pepper (papryka)', aliases: ['pepper', 'bell pepper', 'papryka'], unitLabel: '1/2 pepper (~80g)', gramsPerUnit: 80, kcal: 22, p: 0.8, c: 5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'greens', name: 'Arugula / Lettuce / Spinach', aliases: ['arugula', 'rukola', 'lettuce', 'sałata', 'spinach', 'szpinak', 'greens', 'salad'], unitLabel: 'big handful (~40g)', gramsPerUnit: 40, kcal: 10, p: 1, c: 1.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'onion-chives', name: 'Onion / Chives / Scallions', aliases: ['onion', 'cebula', 'chives', 'szczypiorek', 'scallions', 'red onion'], unitLabel: 'handful / 1/2 onion', gramsPerUnit: 40, kcal: 16, p: 0.5, c: 3.5, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'mushrooms', name: 'Mushrooms (pieczarki)', aliases: ['mushrooms', 'pieczarki'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 22, p: 3, c: 3, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'broccoli', name: 'Broccoli / Green beans', aliases: ['broccoli', 'brokuł', 'green beans', 'fasolka'], unitLabel: 'portion (~150g)', gramsPerUnit: 150, kcal: 50, p: 4, c: 9, f: 0.5, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'kimchi', name: 'Kimchi', aliases: ['kimchi'], unitLabel: '2 tbsp (~60g)', gramsPerUnit: 60, kcal: 15, p: 1, c: 2.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'berries', name: 'Berries (strawberries / blueberries)', aliases: ['berries', 'strawberries', 'blueberries', 'truskawki', 'borówki', 'maliny', 'jagody'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 45, p: 0.8, c: 10, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'banana', name: 'Banana (banan)', aliases: ['banana', 'banan'], unitLabel: '1/2 banana (~60g)', gramsPerUnit: 60, kcal: 55, p: 0.7, c: 14, f: 0.2, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'apple', name: 'Apple (jabłko)', aliases: ['apple', 'jabłko'], unitLabel: 'medium (~150g)', gramsPerUnit: 150, kcal: 78, p: 0.4, c: 20, f: 0.2, aisle: 'Produce', defaultSplit: 'half' }
+    ];
+
+    const ING_MAP = Object.fromEntries(INGREDIENTS_DB.map(i => [i.id, i]));
+
+    const CRAVING_PRESETS = [
+      {
+        key: 'sandwich',
+        label: 'Sandwiches',
+        keywords: ['sandwich', 'sandwiches', 'kanapk', 'toast', 'toastie', 'melts', 'tartine', 'sub', 'panini', 'bułk', 'bruschetta', 'wrap', 'pita', 'flatbread'],
+        starters: ['sourdough', 'rye-bread', 'graham-roll', 'turkey-slices', 'roast-beef', 'smoked-salmon', 'cottage-cheese', 'egg', 'mozzarella-light', 'yellow-cheese', 'cream-cheese', 'butter', 'skyr', 'tomato', 'cucumber', 'pickles', 'greens', 'avocado'],
+        defaultType: 'quick'
+      },
+      {
+        key: 'cottage',
+        label: 'Cottage Cheese Bowl',
+        keywords: ['cottage', 'serek', 'twaróg', 'twarożek', 'twarog', 'skyr', 'bowl', 'sweet'],
+        starters: ['cottage-cheese', 'cottage-light', 'twarog', 'skyr', 'egg', 'rye-bread', 'radish', 'cucumber', 'onion-chives', 'tomato', 'berries', 'banana', 'granola', 'peanut-butter', 'honey'],
+        defaultType: 'quick'
+      },
+      {
+        key: 'steak',
+        label: 'Steak Plate',
+        keywords: ['steak', 'stek', 'beef', 'wołowin', 'sirloin', 'rump'],
+        starters: ['beef-steak', 'potatoes', 'sourdough', 'cooked-rice', 'butter', 'olive-oil', 'greens', 'tomato', 'pickles', 'kimchi', 'parmesan', 'broccoli'],
+        defaultType: 'quick'
+      },
+      {
+        key: 'rice',
+        label: 'Asian Rice Bowl',
+        keywords: ['rice', 'ryż', 'asian', 'teriyaki', 'bulgogi', 'curry', 'poke', 'salmon', 'łosoś', 'karkówk', 'pork'],
+        starters: ['cooked-rice', 'chicken-breast', 'chicken-thigh', 'beef-mince', 'pork-neck', 'fresh-salmon', 'shrimp', 'egg', 'edamame', 'tofu', 'kimchi', 'cucumber', 'broccoli', 'soy-sauce', 'avocado'],
+        defaultType: 'main'
+      },
+      {
+        key: 'pasta',
+        label: 'Italian Pasta',
+        keywords: ['pasta', 'makaron', 'spaghetti', 'penne', 'italian', 'ragu', 'bolognese', 'tuscan', 'shrimp'],
+        starters: ['dry-pasta', 'chicken-breast', 'beef-mince', 'shrimp', 'mozzarella-light', 'parmesan', 'skyr', 'pesto', 'olive-oil', 'tomato', 'greens', 'mushrooms'],
+        defaultType: 'main'
+      },
+      {
+        key: 'eggs',
+        label: 'Egg Plate',
+        keywords: ['egg', 'eggs', 'jajk', 'jajecznic', 'omelette', 'omlet', 'breakfast'],
+        starters: ['egg', 'sourdough', 'rye-bread', 'cottage-cheese', 'turkey-slices', 'smoked-salmon', 'yellow-cheese', 'butter', 'tomato', 'onion-chives', 'mushrooms', 'avocado'],
+        defaultType: 'quick'
+      }
+    ];
+
+    function cleanCravingTitle(raw) {
+      const cleaned = String(raw || '').trim()
+        .replace(/^(i\s+would\s+like(\s+to\s+(eat|have|make))?|i['’]?d\s+like(\s+to\s+(eat|have|make))?|i\s+want(\s+to\s+(eat|have|make))?|i\s+am\s+craving|i['’]?m\s+craving|craving|make\s+me|let['’]?s\s+(have|make|eat)|chc[eę]\s*(zje[sś][cć]|zrobi[cć])?|mam\s+ochot[eę]\s+na)\s+/i, '')
+        .replace(/^(some|a|an|the)\s+/i, '')
+        .replace(/[.!?]+$/, '')
+        .trim();
+      if (!cleaned) return '';
+      return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+    }
+
+    function detectCravingPreset(promptText) {
+      const q = String(promptText || '').toLowerCase();
+      for (const preset of CRAVING_PRESETS) {
+        if (preset.keywords.some(k => q.includes(k))) return preset;
+      }
+      return CRAVING_PRESETS[0]; // default friendly sandwich/everyday starters
+    }
+
+    function findMatchingRecipesForCraving(promptText) {
+      const q = cleanCravingTitle(promptText).toLowerCase();
+      if (!q) return [];
+      const preset = CRAVING_PRESETS.find(p => p.keywords.some(k => q.includes(k)));
+      const tokens = q.split(/\s+/).filter(w => w.length >= 3);
+      return getAllRecipes()
+        .filter(r => state.profile.allowPorkNeck || !r.hasPorkNeck)
+        .map(r => {
+          const titleLow = `${r.name} ${r.tagline}`.toLowerCase();
+          const ingLow = r.ingredients.map(i => i.item).join(' ').toLowerCase();
+          let score = 0;
+          if (tokens.some(t => titleLow.includes(t))) score += 10;
+          if (preset && preset.keywords.some(k => titleLow.includes(k))) score += 8;
+          if (tokens.some(t => ingLow.includes(t))) score += 3;
+          return { r, score };
+        })
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 4)
+        .map(x => x.r);
+    }
+
+    function findIngredientMatches(query) {
+      const q = String(query || '').toLowerCase().trim();
+      if (!q) return [];
+      // Strip leading qty/units for autocomplete matching
+      const stripped = q
+        .replace(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(g|gr|grams|ml|slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?)?\s*(of\s+)?/i, '')
+        .trim();
+      const needle = stripped || q;
+      const scored = INGREDIENTS_DB.map(ing => {
+        const nameLow = ing.name.toLowerCase();
+        let score = 0;
+        if (nameLow === needle || ing.aliases.some(a => a === needle)) score = 100;
+        else if (nameLow.startsWith(needle) || ing.aliases.some(a => a.startsWith(needle))) score = 80;
+        else if (nameLow.includes(needle) || ing.aliases.some(a => a.includes(needle))) score = 60;
+        else {
+          const words = needle.split(/\s+/).filter(w => w.length >= 2);
+          if (words.length && words.every(w => nameLow.includes(w) || ing.aliases.some(a => a.includes(w)))) score = 45;
+        }
+        return { ing, score };
+      }).filter(x => x.score > 0).sort((a, b) => b.score - a.score);
+      return scored.map(x => x.ing);
+    }
+
+    function parseFractionOrNumber(str) {
+      if (!str) return 1;
+      const clean = str.replace(',', '.').trim();
+      if (clean.includes('/')) {
+        const [a, b] = clean.split('/').map(Number);
+        if (a && b) return Math.round((a / b) * 100) / 100;
+      }
+      const n = parseFloat(clean);
+      return Number.isFinite(n) && n > 0 ? n : 1;
+    }
+
+    function parseFreeTextIngredients(rawText) {
+      const parts = String(rawText || '')
+        .split(/[\n,;+]+|\s+and\s+|\s+i\s+/i)
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      const matched = [];
+      const unmatched = [];
+
+      for (const part of parts) {
+        let qty = 1;
+        let isGrams = false;
+        let rest = part;
+
+        // Check for gram/ml quantity e.g. "150g chicken breast" or "30 g cheese"
+        const gramMatch = part.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|grams|ml)\b\s*(?:of\s+)?(.+)$/i);
+        if (gramMatch) {
+          qty = parseFractionOrNumber(gramMatch[1]);
+          isGrams = true;
+          rest = gramMatch[3].trim();
+        } else {
+          // Check for natural unit quantity e.g. "2 slices rye bread", "1/2 avocado", "3 eggs"
+          const numMatch = part.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:x\s*)?(?:(slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?|medium|large|small)\b\s*)?(?:of\s+)?(.+)$/i);
+          if (numMatch) {
+            qty = parseFractionOrNumber(numMatch[1]);
+            rest = numMatch[3].trim();
+            // Adjust if user wrote tbsp vs tsp for butter/oil/honey/etc.
+            const unitWord = (numMatch[2] || '').toLowerCase();
+            if (unitWord === 'tbsp' || unitWord.startsWith('łyżk')) {
+              const candidates = findIngredientMatches(rest);
+              if (candidates[0] && candidates[0].unitLabel.startsWith('tsp')) {
+                qty = Math.round(qty * 3 * 10) / 10;
+              }
+            }
+          }
+        }
+
+        const hits = findIngredientMatches(rest);
+        if (hits.length > 0) {
+          const ing = hits[0];
+          let finalQty = qty;
+          if (isGrams && ing.gramsPerUnit) {
+            finalQty = Math.max(0.25, Math.round((qty / ing.gramsPerUnit) * 4) / 4);
+          }
+          matched.push({ ing, qty: finalQty });
+        } else {
+          unmatched.push(part);
+        }
+      }
+      return { matched, unmatched };
+    }
 
     // =========================================================================
     // 2. STATE & PERSISTENCE (localStorage)
@@ -1370,6 +1636,18 @@
       },
       // Each day has 3 proposed mains, 3 proposed quicks, plus picked IDs + leftover flag
       week: [],
+      customRecipes: [],
+      builder: {
+        prompt: '',
+        mealName: '',
+        mealType: 'quick', // 'quick' | 'main'
+        mode: 'two', // 'two' (You + Him) | 'solo' (Just My Plate)
+        assignDay: 0,
+        ingredientInput: '',
+        showCustomForm: false,
+        customDraft: { name: '', qtyLabel: '1 serving', kcal: '', p: '', c: '', f: '' },
+        items: [] // { uid, ingId?, name, unitLabel, qty, kcalPerUnit, pPerUnit, cPerUnit, fPerUnit, aisle, split: 'half'|'third'|'you'|'him' }
+      },
       favorites: ['pl-karkowka-oven', 'as-karkowka-airfryer', 'it-airfryer-chicken-parm', 'qk-polish-twarozek', 'qk-pan-steak-arugula'],
       checkedShopping: {},
       filters: {
@@ -1396,6 +1674,13 @@
             him: { ...DEFAULT_STATE.profile.him, ...(parsed.profile?.him || {}) },
             appliances: { ...DEFAULT_STATE.profile.appliances, ...(parsed.profile?.appliances || {}) }
           },
+          customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
+          builder: {
+            ...structuredClone(DEFAULT_STATE.builder),
+            ...(parsed.builder || {}),
+            customDraft: { ...DEFAULT_STATE.builder.customDraft, ...(parsed.builder?.customDraft || {}) },
+            items: Array.isArray(parsed.builder?.items) ? parsed.builder.items : []
+          },
           filters: { ...DEFAULT_STATE.filters, ...(parsed.filters || {}) }
         };
         return merged;
@@ -1405,6 +1690,7 @@
     }
 
     let state = loadState();
+    syncRecipeRegistry();
 
     function saveState() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
@@ -1415,7 +1701,8 @@
       const payload = {
         p: state.profile,
         w: state.week,
-        f: state.favorites
+        f: state.favorites,
+        c: state.customRecipes
       };
       const json = JSON.stringify(payload);
       const bytes = new TextEncoder().encode(json);
@@ -1445,6 +1732,10 @@
             };
           }
           if (Array.isArray(parsed.f)) state.favorites = parsed.f;
+          if (Array.isArray(parsed.c)) {
+            state.customRecipes = parsed.c;
+            syncRecipeRegistry();
+          }
           state.checkedShopping = {};
           saveState();
           history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -1530,11 +1821,10 @@
     function getEligibleRecipes(type) {
       const { appliances, allowPorkNeck } = state.profile;
       const activeApps = Object.entries(appliances).filter(([, on]) => on).map(([k]) => k);
-      return RECIPES.filter(r => {
+      return getAllRecipes().filter(r => {
         if (r.type !== type) return false;
         if (!allowPorkNeck && r.hasPorkNeck) return false;
-        // Recipe is eligible if all required appliances are available (or at least primary if user disabled all)
-        if (activeApps.length > 0 && !r.appliances.every(a => appliances[a])) return false;
+        if (activeApps.length > 0 && r.appliances && r.appliances.length && !r.appliances.every(a => appliances[a])) return false;
         return true;
       });
     }
@@ -1815,7 +2105,7 @@
         }`;
       });
 
-      document.getElementById('recipe-count-badge').textContent = `(${RECIPES.length})`;
+      document.getElementById('recipe-count-badge').textContent = `(${getAllRecipes().length})`;
       const shop = buildShoppingList();
       document.getElementById('shopping-count-badge').textContent = shop.totalCount ? `(${shop.totalCount})` : '';
       document.getElementById('planner-quick-actions').style.display = state.activeTab === 'planner' ? 'flex' : 'none';
@@ -1993,6 +2283,16 @@
 
       return `
         <div class="space-y-5">
+          <!-- Craving Quick-Launch Bar -->
+          <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <div class="flex-1 flex items-center gap-2 min-w-0">
+              <input id="quick-craving-input" type="text" placeholder='Craving something specific? Try "I want sandwiches", "cottage cheese", "steak"...' class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+              <button id="btn-launch-craving" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium whitespace-nowrap hover:opacity-90 cursor-pointer shrink-0">
+                Build &amp; Count Macros
+              </button>
+            </div>
+          </div>
+
           <!-- Day Strip + View Toggle -->
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${dayPills}</div>
@@ -2085,10 +2385,474 @@
       `;
     }
 
+    // ---------- TAB 1B: CRAVING & CUSTOM MEAL MACRO BUILDER ----------
+    function launchCravingBuilder(rawPrompt) {
+      const prompt = String(rawPrompt || '').trim();
+      const title = cleanCravingTitle(prompt);
+      const preset = detectCravingPreset(prompt);
+      state.builder.prompt = prompt;
+      if (title) state.builder.mealName = title;
+      state.builder.mealType = preset.defaultType || 'quick';
+      state.builder.assignDay = state.selectedDay;
+      state.activeTab = 'builder';
+      saveState();
+      render();
+      setTimeout(() => {
+        const ingBox = document.getElementById('builder-ing-input');
+        if (ingBox) ingBox.focus();
+      }, 30);
+    }
+
+    function addIngredientToBuilder(ing, qty = 1) {
+      const existing = state.builder.items.find(it => it.ingId === ing.id);
+      if (existing) {
+        existing.qty = Math.round((existing.qty + qty) * 100) / 100;
+      } else {
+        state.builder.items.push({
+          uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ingId: ing.id,
+          name: ing.name,
+          unitLabel: ing.unitLabel,
+          qty: Math.round(qty * 100) / 100,
+          kcalPerUnit: ing.kcal,
+          pPerUnit: ing.p,
+          cPerUnit: ing.c,
+          fPerUnit: ing.f,
+          aisle: ing.aisle,
+          split: state.builder.mode === 'solo' ? 'you' : (ing.defaultSplit || 'half')
+        });
+      }
+      saveState();
+    }
+
+    function computeBuilderMacros() {
+      const solo = state.builder.mode === 'solo';
+      const you = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+      const him = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+
+      for (const it of state.builder.items) {
+        const q = Number(it.qty) || 0;
+        const totK = it.kcalPerUnit * q;
+        const totP = it.pPerUnit * q;
+        const totC = it.cPerUnit * q;
+        const totF = it.fPerUnit * q;
+
+        let youShare = 1;
+        let himShare = 0;
+        if (!solo) {
+          if (it.split === 'half') { youShare = 0.5; himShare = 0.5; }
+          else if (it.split === 'third') { youShare = 1 / 3; himShare = 2 / 3; }
+          else if (it.split === 'you') { youShare = 1; himShare = 0; }
+          else if (it.split === 'him') { youShare = 0; himShare = 1; }
+        }
+
+        you.kcal += totK * youShare;
+        you.protein += totP * youShare;
+        you.carbs += totC * youShare;
+        you.fat += totF * youShare;
+
+        him.kcal += totK * himShare;
+        him.protein += totP * himShare;
+        him.carbs += totC * himShare;
+        him.fat += totF * himShare;
+      }
+
+      const roundObj = o => ({
+        kcal: Math.round(o.kcal),
+        protein: Math.round(o.protein),
+        carbs: Math.round(o.carbs),
+        fat: Math.round(o.fat)
+      });
+
+      return { you: roundObj(you), him: roundObj(him) };
+    }
+
+    function saveBuilderAsRecipe(assignToDay) {
+      const b = state.builder;
+      if (!b.items.length) {
+        showToast('Add at least one ingredient first!');
+        return;
+      }
+      const macros = computeBuilderMacros();
+      const title = (b.mealName || cleanCravingTitle(b.prompt) || 'My Custom Meal').trim();
+      const hasPorkNeck = b.items.some(it => it.ingId === 'pork-neck' || /karkówk|pork neck/i.test(it.name));
+      const splitNotes = b.items.map(it => {
+        const sLabel = b.mode === 'solo' ? '100% yours'
+          : it.split === 'half' ? '50/50'
+          : it.split === 'third' ? '1/3 you, 2/3 him'
+          : it.split === 'you' ? 'yours only'
+          : 'his only';
+        return `${it.name} (${it.qty} × ${it.unitLabel}: ${sLabel})`;
+      });
+
+      const newRecipe = {
+        id: 'custom_' + Date.now(),
+        name: title,
+        type: b.mealType === 'main' ? 'main' : 'quick',
+        cuisine: 'Global',
+        appliances: ['pan'],
+        timeMin: b.mealType === 'main' ? 30 : 10,
+        hasPorkNeck,
+        leftoverFriendly: false,
+        isCustom: true,
+        tagline: `Custom meal built with ${b.items.slice(0, 4).map(i => i.name.split('(')[0].trim()).join(', ')}${b.items.length > 4 ? '…' : ''}.`,
+        you: macros.you,
+        him: b.mode === 'solo' ? macros.you : macros.him,
+        plating: {
+          protein: b.mode === 'solo' ? 'Counted for your plate (1 person)' : 'Follow your custom ingredient split below',
+          carbs: splitNotes.slice(0, 3).join(' • '),
+          veggies: 'Add extra fresh veggies on the side for volume anytime',
+          sauce: splitNotes.length > 3 ? splitNotes.slice(3).join(' • ') : 'Season to taste'
+        },
+        ingredients: b.items.map(it => ({
+          item: it.name,
+          qty: `${it.qty} × ${it.unitLabel}`,
+          aisle: it.aisle || 'Pantry & Staples'
+        })),
+        steps: [
+          'Assemble or cook your chosen ingredients together — no scale needed.',
+          'Plate according to your split above and enjoy!'
+        ]
+      };
+
+      state.customRecipes.unshift(newRecipe);
+      syncRecipeRegistry();
+
+      if (assignToDay !== null && assignToDay !== undefined) {
+        selectMeal(assignToDay, newRecipe.type, newRecipe.id);
+        state.selectedDay = assignToDay;
+        state.activeTab = 'planner';
+        showToast(`Saved "${title}" & added to ${DAY_NAMES[assignToDay]}!`);
+      } else {
+        saveState();
+        render();
+        showToast(`Saved "${title}" to your Recipe Book!`);
+      }
+    }
+
+    function deleteCustomRecipe(recipeId) {
+      state.customRecipes = state.customRecipes.filter(r => r.id !== recipeId);
+      state.favorites = state.favorites.filter(id => id !== recipeId);
+      state.week.forEach(d => {
+        if (d.pickedMain === recipeId) d.pickedMain = d.mainOptions.find(id => id !== recipeId) || null;
+        if (d.pickedQuick === recipeId) d.pickedQuick = d.quickOptions.find(id => id !== recipeId) || null;
+        d.mainOptions = d.mainOptions.filter(id => id !== recipeId);
+        d.quickOptions = d.quickOptions.filter(id => id !== recipeId);
+      });
+      syncRecipeRegistry();
+      saveState();
+      render();
+      showToast('Removed custom meal.');
+    }
+
+    function renderBuilder(targets) {
+      const b = state.builder;
+      const preset = detectCravingPreset(b.prompt || b.mealName);
+      const matchingRecipes = findMatchingRecipesForCraving(b.prompt || b.mealName);
+      const macros = computeBuilderMacros();
+      const autocomplete = b.ingredientInput.trim() ? findIngredientMatches(b.ingredientInput).slice(0, 6) : [];
+      const solo = b.mode === 'solo';
+
+      // Remaining budget preview for selected assignDay (replacing the selected slot)
+      const targetDay = state.week[b.assignDay] || state.week[0];
+      const otherSlotId = b.mealType === 'main' ? targetDay?.pickedQuick : targetDay?.pickedMain;
+      const otherMeal = otherSlotId ? RECIPE_MAP[otherSlotId] : null;
+      const projectedYouKcal = macros.you.kcal + (otherMeal?.you.kcal || 0);
+      const projectedYouProt = macros.you.protein + (otherMeal?.you.protein || 0);
+
+      const starterChips = preset.starters
+        .map(id => ING_MAP[id])
+        .filter(Boolean)
+        .filter(ing => state.profile.allowPorkNeck || ing.id !== 'pork-neck')
+        .map(ing => `
+          <button data-builder-add-id="${ing.id}" class="px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-xs transition-colors cursor-pointer">
+            + ${escapeHtml(ing.name.split('(')[0].trim())} <span class="text-[var(--muted-foreground)]">(${ing.kcal})</span>
+          </button>
+        `).join('');
+
+      const itemRows = b.items.map(it => {
+        const q = Number(it.qty) || 0;
+        const rowKcal = Math.round(it.kcalPerUnit * q);
+        const rowProt = Math.round(it.pPerUnit * q * 10) / 10;
+        const rowCarbs = Math.round(it.cPerUnit * q * 10) / 10;
+        const rowFat = Math.round(it.fPerUnit * q * 10) / 10;
+        return `
+          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-col gap-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-medium leading-snug">${escapeHtml(it.name)}</div>
+                <div class="text-xs text-[var(--muted-foreground)] font-mono tabular-nums mt-0.5">
+                  Total: <strong class="text-[var(--foreground)]">${rowKcal} kcal</strong> • ${rowProt}g P • ${rowCarbs}g C • ${rowFat}g F
+                  <span class="font-sans">(${escapeHtml(it.unitLabel)} each)</span>
+                </div>
+              </div>
+              <button data-builder-remove="${it.uid}" class="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer shrink-0" aria-label="Remove ingredient" title="Remove">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <!-- Quantity Stepper -->
+              <div class="inline-flex items-center gap-1 bg-[var(--card)] border border-[var(--border)] rounded-lg p-0.5 text-xs">
+                <button data-builder-step="${it.uid}" data-delta="-0.5" class="px-2 py-1 rounded-md hover:bg-[var(--secondary)] font-medium cursor-pointer">−½</button>
+                <input data-builder-qty="${it.uid}" type="number" step="0.25" min="0.25" value="${it.qty}" class="w-14 text-center bg-transparent font-mono tabular-nums font-semibold focus:outline-none" />
+                <button data-builder-step="${it.uid}" data-delta="0.5" class="px-2 py-1 rounded-md hover:bg-[var(--secondary)] font-medium cursor-pointer">+½</button>
+                <button data-builder-step="${it.uid}" data-delta="1" class="px-2 py-1 rounded-md hover:bg-[var(--secondary)] font-medium cursor-pointer">+1</button>
+              </div>
+
+              <!-- Split Selector (only in For 2 mode) -->
+              ${!solo ? `
+                <div class="inline-flex flex-wrap items-center gap-1 text-xs">
+                  ${[
+                    { k: 'half', label: '50/50' },
+                    { k: 'third', label: '1/3 You • 2/3 Him' },
+                    { k: 'you', label: 'You only' },
+                    { k: 'him', label: 'Him only' }
+                  ].map(opt => `
+                    <button data-builder-split="${it.uid}" data-split-val="${opt.k}" class="px-2 py-1 rounded-md border transition-colors cursor-pointer ${
+                      it.split === opt.k
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-medium'
+                        : 'bg-[var(--card)] text-[var(--muted-foreground)] border-[var(--border)] hover:text-[var(--foreground)]'
+                    }">${opt.label}</button>
+                  `).join('')}
+                </div>
+              ` : `<span class="text-xs text-[var(--muted-foreground)]">100% on your plate</span>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="space-y-5">
+          <!-- Step 1: What are you craving? -->
+          <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
+            <div class="space-y-1">
+              <h2 class="text-base font-semibold">What do you feel like eating?</h2>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                Type anything like <em>"I want sandwiches"</em>, <em>"cottage cheese bowl"</em>, or <em>"steak"</em> — then type or tap your ingredients to count macros automatically (no scale needed).
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-2">
+              <input id="builder-prompt-input" type="text" value="${escapeHtml(b.prompt)}" placeholder='e.g. "I want sandwiches", "kanapki z indykiem", "steak plate"...' class="flex-1 px-3.5 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+              <div class="inline-flex rounded-lg bg-[var(--secondary)] p-0.5 text-xs shrink-0 self-start sm:self-auto">
+                <button data-builder-mode="two" class="px-3 py-2 rounded-md cursor-pointer ${!solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">For 2 (You + Him)</button>
+                <button data-builder-mode="solo" class="px-3 py-2 rounded-md cursor-pointer ${solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">Just My Plate</button>
+              </div>
+            </div>
+
+            <!-- Quick Craving Presets -->
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-[var(--muted-foreground)] mr-1">Quick cravings:</span>
+              ${CRAVING_PRESETS.map(p => `
+                <button data-craving-preset="${escapeHtml(p.label)}" class="px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+                  preset.key === p.key && b.prompt
+                    ? 'tint-primary border-primary-soft text-[var(--primary)] font-medium'
+                    : 'bg-[var(--content)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]'
+                }">I want ${p.label.toLowerCase()}</button>
+              `).join('')}
+            </div>
+
+            <!-- Matching Ready-Made Ideas from Recipe Book -->
+            ${matchingRecipes.length ? `
+              <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
+                <div class="text-xs font-medium text-[var(--muted-foreground)]">Ready-made ideas matching "${escapeHtml(cleanCravingTitle(b.prompt || b.mealName))}" (click to inspect, or build your own below):</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  ${matchingRecipes.map(r => `
+                    <button data-open-recipe="${r.id}" class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] hover:border-[var(--primary)] text-left transition-colors cursor-pointer">
+                      <div class="text-xs font-medium leading-snug line-clamp-2">${escapeHtml(r.name)}</div>
+                      <div class="text-xs font-mono text-[var(--muted-foreground)] mt-1">${r.you.protein}g P • ${r.you.kcal} kcal</div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </section>
+
+          <!-- Main Two-Column Builder: Left = Type & Pick Ingredients | Right = Live Macros & Save -->
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+            <!-- Left Column (3 cols): Add & Edit Ingredients -->
+            <section class="lg:col-span-3 p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm sm:text-base font-semibold">Type Your Ingredients</h3>
+                <button id="btn-toggle-custom-ing" class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+                  ${b.showCustomForm ? 'Hide manual entry' : '+ Manual item (custom label)'}
+                </button>
+              </div>
+
+              <!-- Natural Free-Text Input + Autocomplete -->
+              <div class="space-y-2">
+                <div class="flex gap-2">
+                  <input id="builder-ing-input" type="text" value="${escapeHtml(b.ingredientInput)}" placeholder='Type e.g. "2 slices rye bread, 4 slices turkey, 2 eggs, 1 tsp butter, tomato"' class="flex-1 px-3 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+                  <button id="btn-parse-ingredients" class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
+                    Add
+                  </button>
+                </div>
+                <p class="text-xs text-[var(--muted-foreground)]">
+                  Works in English &amp; Polish with household units (<em>slices, eggs, tubs, tsp, tbsp</em>) or grams (<em>150g chicken</em>). Separate multiple items with commas and press Enter.
+                </p>
+
+                <!-- Instant Autocomplete Suggestions -->
+                ${autocomplete.length ? `
+                  <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] divide-y divide-[var(--card-border)] overflow-hidden">
+                    ${autocomplete.map(ing => `
+                      <button data-builder-pick-auto="${ing.id}" class="w-full px-3 py-2 flex items-center justify-between gap-2 text-left text-xs hover:bg-[var(--secondary)] transition-colors cursor-pointer">
+                        <span><strong>${escapeHtml(ing.name)}</strong> <span class="text-[var(--muted-foreground)]">• 1 ${escapeHtml(ing.unitLabel)}</span></span>
+                        <span class="font-mono tabular-nums text-[var(--muted-foreground)] shrink-0">${ing.kcal} kcal • ${ing.p}g P</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- Optional Manual Custom Ingredient Form -->
+              ${b.showCustomForm ? `
+                <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2.5 text-xs">
+                  <div class="font-medium">Add any packaged or custom ingredient</div>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <input id="custom-ing-name" type="text" value="${escapeHtml(b.customDraft.name)}" placeholder="Item name (e.g. Protein pudding)" class="col-span-2 px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
+                    <input id="custom-ing-unit" type="text" value="${escapeHtml(b.customDraft.qtyLabel)}" placeholder="Unit (e.g. 1 cup)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
+                    <input id="custom-ing-kcal" type="number" min="0" value="${escapeHtml(b.customDraft.kcal)}" placeholder="Calories (kcal)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                    <input id="custom-ing-p" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.p)}" placeholder="Protein (g)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                    <input id="custom-ing-c" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.c)}" placeholder="Carbs (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                    <input id="custom-ing-f" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.f)}" placeholder="Fat (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                    <button id="btn-add-custom-ing" class="col-span-2 px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
+                      Add Custom Item
+                    </button>
+                  </div>
+                </div>
+              ` : ''}
+
+              <!-- Tailored Quick-Add Chips -->
+              <div class="space-y-2 pt-1">
+                <div class="text-xs font-medium text-[var(--muted-foreground)]">Quick-tap ingredients for ${escapeHtml(preset.label)} (no pork except pork neck):</div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${starterChips}
+                </div>
+              </div>
+
+              <!-- Current Ingredient List -->
+              <div class="space-y-2.5 pt-2 border-t border-[var(--card-border)]">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-semibold">Ingredients in This Meal (${b.items.length})</span>
+                  ${b.items.length ? `<button id="btn-clear-builder" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">Clear all</button>` : ''}
+                </div>
+
+                ${b.items.length
+                  ? `<div class="space-y-2">${itemRows}</div>`
+                  : `<div class="p-6 rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">
+                       Your meal is empty. Type ingredients above (like <strong>"2 slices rye bread, 1 tub cottage cheese, 2 eggs"</strong>) or tap the quick chips!
+                     </div>`
+                }
+              </div>
+            </section>
+
+            <!-- Right Column (2 cols): Live Macro Counter + Save to Plan -->
+            <aside class="lg:col-span-2 space-y-4">
+              <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-sm sm:text-base font-semibold">Live Macro Counter</h3>
+                  <span class="text-xs px-2 py-0.5 rounded-md tint-success text-[var(--success)] font-medium">${solo ? '1 Plate' : '2 Plates'}</span>
+                </div>
+
+                <!-- Your Plate Readout -->
+                <div class="p-3.5 rounded-xl tint-primary border border-primary-soft space-y-2">
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-semibold">Your Plate</span>
+                    <span class="font-mono tabular-nums font-semibold text-base">${macros.you.kcal} kcal</span>
+                  </div>
+                  <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums text-xs">
+                    <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                      <div class="text-[var(--muted-foreground)] font-sans">Protein</div>
+                      <div class="font-semibold text-sm text-[var(--success)]">${macros.you.protein}g</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                      <div class="text-[var(--muted-foreground)] font-sans">Carbs</div>
+                      <div class="font-semibold text-sm">${macros.you.carbs}g</div>
+                    </div>
+                    <div class="p-2 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                      <div class="text-[var(--muted-foreground)] font-sans">Fat</div>
+                      <div class="font-semibold text-sm">${macros.you.fat}g</div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- His Plate Readout (in 2-person mode) -->
+                ${!solo ? `
+                  <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+                    <div class="flex items-center justify-between text-xs">
+                      <span class="font-semibold">His Plate</span>
+                      <span class="font-mono tabular-nums font-semibold text-base">${macros.him.kcal} kcal</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums text-xs">
+                      <div class="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                        <div class="text-[var(--muted-foreground)] font-sans">Protein</div>
+                        <div class="font-semibold text-[var(--success)]">${macros.him.protein}g</div>
+                      </div>
+                      <div class="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                        <div class="text-[var(--muted-foreground)] font-sans">Carbs</div>
+                        <div class="font-semibold">${macros.him.carbs}g</div>
+                      </div>
+                      <div class="p-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+                        <div class="text-[var(--muted-foreground)] font-sans">Fat</div>
+                        <div class="font-semibold">${macros.him.fat}g</div>
+                      </div>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <!-- Fit into Selected Day Preview -->
+                <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)] space-y-2">
+                  <div class="text-xs font-medium text-[var(--muted-foreground)]">
+                    If you eat this as ${DAY_NAMES[b.assignDay]}'s ${b.mealType === 'main' ? 'Main' : 'Quick'} meal:
+                  </div>
+                  ${progressBarHtml('Your day protein', projectedYouProt, targets.you.protein, 'g', 'var(--success)')}
+                  ${progressBarHtml('Your day calories', projectedYouKcal, targets.you.kcal, ' kcal', 'var(--primary)')}
+                </div>
+
+                <!-- Save & Assign Controls -->
+                <div class="pt-3 border-t border-[var(--card-border)] space-y-3 text-xs">
+                  <label class="block space-y-1">
+                    <span class="text-[var(--muted-foreground)]">Meal name</span>
+                    <input id="builder-meal-name" type="text" value="${escapeHtml(b.mealName || cleanCravingTitle(b.prompt))}" placeholder="e.g. Turkey & Egg Sandwiches" class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-sm text-[var(--foreground)]" />
+                  </label>
+
+                  <div class="grid grid-cols-2 gap-2">
+                    <label class="space-y-1">
+                      <span class="text-[var(--muted-foreground)]">Meal slot</span>
+                      <select id="builder-meal-type" class="w-full px-2.5 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm">
+                        <option value="quick" ${b.mealType === 'quick' ? 'selected' : ''}>Quick Meal</option>
+                        <option value="main" ${b.mealType === 'main' ? 'selected' : ''}>Main Meal</option>
+                      </select>
+                    </label>
+                    <label class="space-y-1">
+                      <span class="text-[var(--muted-foreground)]">Day</span>
+                      <select id="builder-assign-day" class="w-full px-2.5 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm">
+                        ${DAY_NAMES.map((dn, idx) => `<option value="${idx}" ${b.assignDay === idx ? 'selected' : ''}>${dn}</option>`).join('')}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div class="flex flex-col gap-2 pt-1">
+                    <button id="btn-save-and-assign" class="w-full py-2.5 px-4 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-medium hover:opacity-90 cursor-pointer">
+                      Save &amp; Add to ${DAY_NAMES[b.assignDay]}
+                    </button>
+                    <button id="btn-save-recipe-only" class="w-full py-2 px-4 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                      Save to Recipe Book Only
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </aside>
+          </div>
+        </div>
+      `;
+    }
+
     // ---------- TAB 2: RECIPE BOOK ----------
     function renderRecipes() {
       const f = state.filters;
-      const filtered = RECIPES.filter(r => {
+      const filtered = getAllRecipes().filter(r => {
         if (!state.profile.allowPorkNeck && r.hasPorkNeck) return false;
         if (f.type !== 'all' && r.type !== f.type) return false;
         if (f.cuisine !== 'All' && r.cuisine !== f.cuisine) return false;
@@ -2111,12 +2875,15 @@
               <div class="flex items-start justify-between gap-2">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-xs px-2 py-0.5 rounded-md font-medium ${r.type === 'main' ? 'tint-primary text-[var(--primary)]' : 'tint-success text-[var(--success)]'}">${r.type === 'main' ? 'Main' : 'Quick'}</span>
-                  <span class="text-xs px-2 py-0.5 rounded-md font-medium ${cuisineBadgeClass(r.cuisine)}">${r.cuisine}</span>
+                  ${r.isCustom ? `<span class="text-xs px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-medium">Custom</span>` : `<span class="text-xs px-2 py-0.5 rounded-md font-medium ${cuisineBadgeClass(r.cuisine)}">${r.cuisine}</span>`}
                   <span class="text-xs text-[var(--muted-foreground)]">${apps} • ${r.timeMin}m</span>
                 </div>
-                <button data-fav="${r.id}" class="p-1 rounded-md hover:bg-[var(--secondary)] cursor-pointer" aria-label="Favorite">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? 'var(--error)' : 'none'}" stroke="${isFav ? 'var(--error)' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
-                </button>
+                <div class="flex items-center gap-1 shrink-0">
+                  ${r.isCustom ? `<button data-delete-custom="${r.id}" title="Delete custom meal" class="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" aria-label="Delete custom meal"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg></button>` : ''}
+                  <button data-fav="${r.id}" class="p-1 rounded-md hover:bg-[var(--secondary)] cursor-pointer" aria-label="Favorite">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? 'var(--error)' : 'none'}" stroke="${isFav ? 'var(--error)' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                  </button>
+                </div>
               </div>
               <h3 class="font-semibold text-sm leading-snug">${escapeHtml(r.name)}</h3>
               <p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(r.tagline)}</p>
@@ -2516,9 +3283,34 @@
 
       const main = document.getElementById('main-content');
       if (state.activeTab === 'planner') main.innerHTML = renderPlanner(targets);
+      else if (state.activeTab === 'builder') main.innerHTML = renderBuilder(targets);
       else if (state.activeTab === 'recipes') main.innerHTML = renderRecipes();
       else if (state.activeTab === 'shopping') main.innerHTML = renderShopping();
       else if (state.activeTab === 'profile') main.innerHTML = renderProfile(targets);
+    }
+
+    function submitBuilderIngredients() {
+      const raw = state.builder.ingredientInput.trim();
+      if (!raw) return;
+      const { matched, unmatched } = parseFreeTextIngredients(raw);
+      matched.forEach(({ ing, qty }) => addIngredientToBuilder(ing, qty));
+      state.builder.ingredientInput = '';
+
+      if (unmatched.length > 0) {
+        state.builder.showCustomForm = true;
+        state.builder.customDraft.name = unmatched.join(', ');
+        showToast(
+          matched.length
+            ? `Added ${matched.length} item(s). Enter manual macros below for: ${unmatched[0]}`
+            : `Not in database: "${unmatched[0]}" — enter its macros below!`
+        );
+      } else if (matched.length > 0) {
+        showToast(`Added ${matched.length} ingredient${matched.length > 1 ? 's' : ''} — macros updated!`);
+      }
+      saveState();
+      render();
+      const box = document.getElementById('builder-ing-input');
+      if (box && unmatched.length === 0) box.focus();
     }
 
     // Global Click Delegation
@@ -2529,6 +3321,7 @@
       const tabBtn = target.closest('[data-tab]');
       if (tabBtn) {
         state.activeTab = tabBtn.dataset.tab;
+        if (state.activeTab === 'builder') state.builder.assignDay = state.selectedDay;
         saveState();
         render();
         return;
@@ -2539,6 +3332,12 @@
         state.activeTab = gotoBtn.dataset.goto;
         saveState();
         render();
+        return;
+      }
+
+      if (target.closest('#btn-launch-craving')) {
+        const inp = document.getElementById('quick-craving-input');
+        launchCravingBuilder(inp ? inp.value : '');
         return;
       }
 
@@ -2556,6 +3355,155 @@
 
       if (target.closest('#btn-generate-week')) {
         generateFreshWeek(false);
+        return;
+      }
+
+      // ---- Meal Builder Clicks ----
+      const modeBtn = target.closest('[data-builder-mode]');
+      if (modeBtn) {
+        state.builder.mode = modeBtn.dataset.builderMode;
+        saveState();
+        render();
+        return;
+      }
+
+      const presetBtn = target.closest('[data-craving-preset]');
+      if (presetBtn) {
+        launchCravingBuilder('I want ' + presetBtn.dataset.cravingPreset.toLowerCase());
+        return;
+      }
+
+      const addIngBtn = target.closest('[data-builder-add-id]');
+      if (addIngBtn) {
+        const ing = ING_MAP[addIngBtn.dataset.builderAddId];
+        if (ing) {
+          addIngredientToBuilder(ing, 1);
+          render();
+          showToast(`Added ${ing.name.split('(')[0].trim()}`);
+        }
+        return;
+      }
+
+      const autoBtn = target.closest('[data-builder-pick-auto]');
+      if (autoBtn) {
+        const ing = ING_MAP[autoBtn.dataset.builderPickAuto];
+        if (ing) {
+          // Preserve any leading quantity the user typed before clicking autocomplete
+          const raw = state.builder.ingredientInput.trim();
+          const numMatch = raw.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?)\s*(g|gr|grams|ml)?\b/i);
+          let qty = 1;
+          if (numMatch) {
+            const parsedNum = parseFractionOrNumber(numMatch[1]);
+            qty = numMatch[2] && ing.gramsPerUnit
+              ? Math.max(0.25, Math.round((parsedNum / ing.gramsPerUnit) * 4) / 4)
+              : parsedNum;
+          }
+          addIngredientToBuilder(ing, qty);
+          state.builder.ingredientInput = '';
+          saveState();
+          render();
+          const box = document.getElementById('builder-ing-input');
+          if (box) box.focus();
+        }
+        return;
+      }
+
+      if (target.closest('#btn-parse-ingredients')) {
+        submitBuilderIngredients();
+        return;
+      }
+
+      if (target.closest('#btn-toggle-custom-ing')) {
+        state.builder.showCustomForm = !state.builder.showCustomForm;
+        saveState();
+        render();
+        return;
+      }
+
+      if (target.closest('#btn-add-custom-ing')) {
+        const d = state.builder.customDraft;
+        const name = (d.name || '').trim();
+        const kcal = Number(d.kcal);
+        const p = Number(d.p) || 0;
+        const c = Number(d.c) || 0;
+        const f = Number(d.f) || 0;
+        if (!name || !Number.isFinite(kcal) || kcal < 0) {
+          showToast('Enter at least an item name and calories.');
+          return;
+        }
+        state.builder.items.push({
+          uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ingId: null,
+          name,
+          unitLabel: (d.qtyLabel || '1 serving').trim(),
+          qty: 1,
+          kcalPerUnit: kcal,
+          pPerUnit: p,
+          cPerUnit: c,
+          fPerUnit: f,
+          aisle: 'Pantry & Staples',
+          split: state.builder.mode === 'solo' ? 'you' : 'half'
+        });
+        state.builder.customDraft = { name: '', qtyLabel: '1 serving', kcal: '', p: '', c: '', f: '' };
+        state.builder.showCustomForm = false;
+        saveState();
+        render();
+        showToast(`Added "${name}"!`);
+        return;
+      }
+
+      const stepBtn = target.closest('[data-builder-step]');
+      if (stepBtn) {
+        const item = state.builder.items.find(i => i.uid === stepBtn.dataset.builderStep);
+        if (item) {
+          const delta = Number(stepBtn.dataset.delta);
+          item.qty = Math.max(0.25, Math.round((Number(item.qty) + delta) * 100) / 100);
+          saveState();
+          render();
+        }
+        return;
+      }
+
+      const splitBtn = target.closest('[data-builder-split]');
+      if (splitBtn) {
+        const item = state.builder.items.find(i => i.uid === splitBtn.dataset.builderSplit);
+        if (item) {
+          item.split = splitBtn.dataset.splitVal;
+          saveState();
+          render();
+        }
+        return;
+      }
+
+      const remBtn = target.closest('[data-builder-remove]');
+      if (remBtn) {
+        state.builder.items = state.builder.items.filter(i => i.uid !== remBtn.dataset.builderRemove);
+        saveState();
+        render();
+        return;
+      }
+
+      if (target.closest('#btn-clear-builder')) {
+        state.builder.items = [];
+        saveState();
+        render();
+        showToast('Cleared builder ingredients.');
+        return;
+      }
+
+      if (target.closest('#btn-save-and-assign')) {
+        saveBuilderAsRecipe(state.builder.assignDay);
+        return;
+      }
+
+      if (target.closest('#btn-save-recipe-only')) {
+        saveBuilderAsRecipe(null);
+        return;
+      }
+
+      const delCustomBtn = target.closest('[data-delete-custom]');
+      if (delCustomBtn) {
+        deleteCustomRecipe(delCustomBtn.dataset.deleteCustom);
         return;
       }
 
@@ -2655,20 +3603,57 @@
       }
     });
 
+    // Helper to re-render without losing input focus/caret
+    function renderKeepFocus(inputId, pos) {
+      render();
+      const el = document.getElementById(inputId);
+      if (el) {
+        el.focus();
+        if (typeof pos === 'number' && el.setSelectionRange) {
+          el.setSelectionRange(pos, pos);
+        }
+      }
+    }
+
     // Input & Change Delegation
     document.addEventListener('input', e => {
       const t = e.target;
       if (t.id === 'filter-search') {
+        const pos = t.selectionStart;
         state.filters.search = t.value;
         saveState();
-        render();
-        // Restore focus & caret to search input
-        const nextInput = document.getElementById('filter-search');
-        if (nextInput) {
-          nextInput.focus();
-          nextInput.setSelectionRange(nextInput.value.length, nextInput.value.length);
-        }
+        renderKeepFocus('filter-search', pos);
+        return;
       }
+      if (t.id === 'builder-prompt-input') {
+        const pos = t.selectionStart;
+        state.builder.prompt = t.value;
+        const cleaned = cleanCravingTitle(t.value);
+        state.builder.mealName = cleaned;
+        const preset = detectCravingPreset(t.value);
+        state.builder.mealType = preset.defaultType || state.builder.mealType;
+        saveState();
+        renderKeepFocus('builder-prompt-input', pos);
+        return;
+      }
+      if (t.id === 'builder-ing-input') {
+        const pos = t.selectionStart;
+        state.builder.ingredientInput = t.value;
+        saveState();
+        renderKeepFocus('builder-ing-input', pos);
+        return;
+      }
+      if (t.id === 'builder-meal-name') {
+        state.builder.mealName = t.value;
+        saveState();
+        return;
+      }
+      if (t.id === 'custom-ing-name') { state.builder.customDraft.name = t.value; return; }
+      if (t.id === 'custom-ing-unit') { state.builder.customDraft.qtyLabel = t.value; return; }
+      if (t.id === 'custom-ing-kcal') { state.builder.customDraft.kcal = t.value; return; }
+      if (t.id === 'custom-ing-p') { state.builder.customDraft.p = t.value; return; }
+      if (t.id === 'custom-ing-c') { state.builder.customDraft.c = t.value; return; }
+      if (t.id === 'custom-ing-f') { state.builder.customDraft.f = t.value; return; }
     });
 
     document.addEventListener('change', e => {
@@ -2677,6 +3662,31 @@
       if (t.id === 'filter-cuisine') { state.filters.cuisine = t.value; saveState(); render(); return; }
       if (t.id === 'filter-appliance') { state.filters.appliance = t.value; saveState(); render(); return; }
       if (t.id === 'filter-fav') { state.filters.favOnly = t.checked; saveState(); render(); return; }
+
+      if (t.dataset.builderQty) {
+        const item = state.builder.items.find(i => i.uid === t.dataset.builderQty);
+        if (item) {
+          const val = parseFloat(t.value);
+          item.qty = Number.isFinite(val) && val > 0 ? Math.round(val * 100) / 100 : 1;
+          saveState();
+          render();
+        }
+        return;
+      }
+
+      if (t.id === 'builder-meal-type') {
+        state.builder.mealType = t.value;
+        saveState();
+        render();
+        return;
+      }
+
+      if (t.id === 'builder-assign-day') {
+        state.builder.assignDay = Number(t.value);
+        saveState();
+        render();
+        return;
+      }
 
       if (t.dataset.shopCheck) {
         state.checkedShopping[t.dataset.shopCheck] = t.checked;
@@ -2713,6 +3723,19 @@
 
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape') closeRecipeModal();
+      if (e.key === 'Enter') {
+        if (e.target && e.target.id === 'quick-craving-input') {
+          e.preventDefault();
+          launchCravingBuilder(e.target.value);
+        } else if (e.target && e.target.id === 'builder-ing-input') {
+          e.preventDefault();
+          submitBuilderIngredients();
+        } else if (e.target && e.target.id === 'builder-prompt-input') {
+          e.preventDefault();
+          const box = document.getElementById('builder-ing-input');
+          if (box) box.focus();
+        }
+      }
     });
 
     // Initial Render
