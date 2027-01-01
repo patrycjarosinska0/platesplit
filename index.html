@@ -121,10 +121,13 @@
       <nav aria-label="Main sections" class="flex items-center justify-between gap-2 flex-wrap">
         <div class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5" role="tablist">
           <button id="tab-planner" role="tab" data-tab="planner" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
-            Weekly Menu
+            Plan Day
+          </button>
+          <button id="tab-myweek" role="tab" data-tab="myweek" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
+            My Weekly Meals <span id="myweek-count-badge" class="ml-1 text-xs opacity-75"></span>
           </button>
           <button id="tab-builder" role="tab" data-tab="builder" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
-            Build Meal
+            Cravings
           </button>
           <button id="tab-recipes" role="tab" data-tab="recipes" class="nav-tab px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition-colors cursor-pointer">
             Recipe Book <span id="recipe-count-badge" class="ml-1 text-xs opacity-75"></span>
@@ -1350,137 +1353,614 @@
     }
 
     // =========================================================================
-    // 1B. NO-SCALE INGREDIENT DATABASE (EN + PL aliases, household units)
+    // 1B. NO-SCALE INGREDIENT DATABASE (EN + PL aliases, categories for swaps)
     //     Strict rule: ZERO pork except pork neck (karkówka)!
     // =========================================================================
     const INGREDIENTS_DB = [
-      // Breads & Carbs
-      { id: 'sourdough', name: 'Sourdough bread', aliases: ['bread', 'chleb', 'chleb na zakwasie', 'toast', 'tost', 'sourdough', 'white bread', 'kromka'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 115, p: 4, c: 22, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'rye-bread', name: 'Rye bread (chleb żytni)', aliases: ['rye', 'żytni', 'chleb żytni', 'dark bread', 'razowy', 'chleb razowy'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 105, p: 3.2, c: 21, f: 0.9, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'graham-roll', name: 'Whole-grain roll (grahamka)', aliases: ['bułka', 'grahamka', 'roll', 'bun', 'bread roll'], unitLabel: 'roll', gramsPerUnit: 65, kcal: 165, p: 6, c: 32, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'ciabatta', name: 'Ciabatta / Kaiser roll (kajzerka)', aliases: ['ciabatta', 'kajzerka', 'baguette', 'bagietka'], unitLabel: 'roll', gramsPerUnit: 60, kcal: 165, p: 5, c: 33, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'tortilla', name: 'Whole-wheat tortilla wrap', aliases: ['tortilla', 'wrap', 'flatbread'], unitLabel: 'wrap', gramsPerUnit: 62, kcal: 185, p: 6, c: 30, f: 4.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'pita', name: 'Whole-wheat pita bread', aliases: ['pita'], unitLabel: 'pita', gramsPerUnit: 65, kcal: 170, p: 6, c: 34, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'cooked-rice', name: 'Cooked rice (jasmine / white)', aliases: ['rice', 'ryż', 'jasmine rice', 'basmati', 'cooked rice'], unitLabel: 'scoop (~1/2 cup)', gramsPerUnit: 100, kcal: 130, p: 2.5, c: 28, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'dry-pasta', name: 'Pasta (spaghetti / penne, dry)', aliases: ['pasta', 'makaron', 'spaghetti', 'penne', 'rigatoni', 'tagliatelle', 'orzo'], unitLabel: 'handful (~80g dry)', gramsPerUnit: 80, kcal: 285, p: 10.5, c: 57, f: 1.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'potatoes', name: 'Potatoes (boiled / roasted)', aliases: ['potato', 'potatoes', 'ziemniak', 'ziemniaki', 'wedges'], unitLabel: 'medium potato', gramsPerUnit: 110, kcal: 85, p: 2.2, c: 19, f: 0.1, aisle: 'Produce', defaultSplit: 'third' },
-      { id: 'buckwheat', name: 'Buckwheat groats (kasza gryczana)', aliases: ['kasza', 'kasza gryczana', 'buckwheat'], unitLabel: 'sachet (100g dry)', gramsPerUnit: 100, kcal: 345, p: 13, c: 69, f: 3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'oats', name: 'Oats / Oat flakes', aliases: ['oats', 'oatmeal', 'płatki owsiane', 'owsianka'], unitLabel: 'tbsp', gramsPerUnit: 12, kcal: 45, p: 1.6, c: 7.5, f: 0.8, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'granola', name: 'Crunchy granola', aliases: ['granola', 'musli', 'muesli'], unitLabel: 'tbsp', gramsPerUnit: 15, kcal: 68, p: 1.5, c: 10, f: 2.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      // Breads, Wrappers & Carbs (cat: 'carb')
+      { id: 'sourdough', cat: 'carb', name: 'Sourdough bread', aliases: ['bread', 'chleb', 'chleb na zakwasie', 'toast', 'tost', 'sourdough', 'white bread', 'kromka'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 115, p: 4, c: 22, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'rye-bread', cat: 'carb', name: 'Rye bread (chleb żytni)', aliases: ['rye', 'żytni', 'chleb żytni', 'dark bread', 'razowy', 'chleb razowy'], unitLabel: 'slice', gramsPerUnit: 45, kcal: 105, p: 3.2, c: 21, f: 0.9, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'graham-roll', cat: 'carb', name: 'Whole-grain roll (grahamka)', aliases: ['bułka', 'grahamka', 'roll', 'bun', 'bread roll'], unitLabel: 'roll', gramsPerUnit: 65, kcal: 165, p: 6, c: 32, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'ciabatta', cat: 'carb', name: 'Ciabatta / Kaiser roll (kajzerka)', aliases: ['ciabatta', 'kajzerka', 'baguette', 'bagietka'], unitLabel: 'roll', gramsPerUnit: 60, kcal: 165, p: 5, c: 33, f: 1.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'rice-paper', cat: 'carb', name: 'Rice paper wrappers (papier ryżowy)', aliases: ['rice paper', 'papier ryżowy', 'spring roll wrapper', 'spring roll paper', 'wrapper'], unitLabel: '2 sheets (~18g)', gramsPerUnit: 18, kcal: 62, p: 0.5, c: 15, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'spring-roll-pastry', cat: 'carb', name: 'Crispy spring roll pastry sheets', aliases: ['spring roll pastry', 'pastry sheet', 'phyllo', 'filo', 'ciasto filo', 'sajgonki'], unitLabel: '2 sheets (~36g)', gramsPerUnit: 36, kcal: 110, p: 3, c: 22, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'rice-noodles', cat: 'carb', name: 'Rice noodles / vermicelli (makaron ryżowy)', aliases: ['rice noodles', 'vermicelli', 'makaron ryżowy', 'glass noodles', 'noodles'], unitLabel: 'nest (~50g dry)', gramsPerUnit: 50, kcal: 180, p: 3, c: 41, f: 0.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'ramen-noodles', cat: 'carb', name: 'Ramen / Udon / Egg noodles', aliases: ['ramen', 'udon', 'egg noodles', 'makaron ramen', 'makaron azjatycki'], unitLabel: 'nest (~70g dry)', gramsPerUnit: 70, kcal: 245, p: 8, c: 48, f: 2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'tortilla', cat: 'carb', name: 'Whole-wheat tortilla wrap', aliases: ['tortilla', 'wrap', 'flatbread'], unitLabel: 'wrap', gramsPerUnit: 62, kcal: 185, p: 6, c: 30, f: 4.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'pita', cat: 'carb', name: 'Whole-wheat pita bread', aliases: ['pita'], unitLabel: 'pita', gramsPerUnit: 65, kcal: 170, p: 6, c: 34, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'pizza-base', cat: 'carb', name: 'Thin pizza / pinsa base', aliases: ['pizza dough', 'pizza base', 'pinsa', 'spód do pizzy', 'ciasto na pizzę'], unitLabel: '1/2 base (~110g)', gramsPerUnit: 110, kcal: 275, p: 9, c: 52, f: 3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'dumpling-wrappers', cat: 'carb', name: 'Gyoza / Pierogi wrappers', aliases: ['gyoza wrapper', 'dumpling wrapper', 'pierogi dough', 'ciasto na pierogi'], unitLabel: '6 pieces (~90g)', gramsPerUnit: 90, kcal: 240, p: 7, c: 48, f: 2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'cooked-rice', cat: 'carb', name: 'Cooked rice (jasmine / white)', aliases: ['rice', 'ryż', 'jasmine rice', 'basmati', 'cooked rice', 'sushi rice', 'arborio'], unitLabel: 'scoop (~1/2 cup)', gramsPerUnit: 100, kcal: 130, p: 2.5, c: 28, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'dry-pasta', cat: 'carb', name: 'Pasta (spaghetti / penne / lasagna, dry)', aliases: ['pasta', 'makaron', 'spaghetti', 'penne', 'rigatoni', 'tagliatelle', 'orzo', 'lasagna', 'lasagne'], unitLabel: 'handful (~80g dry)', gramsPerUnit: 80, kcal: 285, p: 10.5, c: 57, f: 1.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'potatoes', cat: 'carb', name: 'Potatoes (boiled / roasted)', aliases: ['potato', 'potatoes', 'ziemniak', 'ziemniaki', 'wedges'], unitLabel: 'medium potato', gramsPerUnit: 110, kcal: 85, p: 2.2, c: 19, f: 0.1, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'buckwheat', cat: 'carb', name: 'Buckwheat groats (kasza gryczana)', aliases: ['kasza', 'kasza gryczana', 'buckwheat'], unitLabel: 'sachet (100g dry)', gramsPerUnit: 100, kcal: 345, p: 13, c: 69, f: 3, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'oats', cat: 'carb', name: 'Oats / Oat flour', aliases: ['oats', 'oatmeal', 'płatki owsiane', 'owsianka', 'flour', 'mąka'], unitLabel: 'tbsp', gramsPerUnit: 12, kcal: 45, p: 1.6, c: 7.5, f: 0.8, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'granola', cat: 'carb', name: 'Crunchy granola', aliases: ['granola', 'musli', 'muesli'], unitLabel: 'tbsp', gramsPerUnit: 15, kcal: 68, p: 1.5, c: 10, f: 2.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
 
-      // Proteins (Pork-free except Pork Neck!)
-      { id: 'turkey-slices', name: 'Sliced roasted turkey breast (wędlina z indyka)', aliases: ['turkey', 'turkey breast', 'indyk', 'szynka z indyka', 'wędlina z indyka', 'polędwica z indyka', 'deli turkey', 'poultry'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 22, p: 4.5, c: 0.3, f: 0.4, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'roast-beef', name: 'Sliced lean roast beef / bresaola', aliases: ['roast beef', 'rostbef', 'bresaola', 'deli beef', 'wołowina na kanapki'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 28, p: 5, c: 0.3, f: 0.8, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'chicken-breast', name: 'Chicken breast fillet', aliases: ['chicken', 'chicken breast', 'kurczak', 'pierś z kurczaka', 'drób'], unitLabel: 'fillet (~200g)', gramsPerUnit: 200, kcal: 220, p: 44, c: 0, f: 4, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'chicken-thigh', name: 'Skinless chicken thighs', aliases: ['chicken thigh', 'chicken thighs', 'udka', 'udko z kurczaka'], unitLabel: '2 thighs (~250g)', gramsPerUnit: 250, kcal: 320, p: 47, c: 0, f: 14, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'ground-turkey', name: 'Lean ground turkey', aliases: ['ground turkey', 'mielony indyk', 'indyk mielony'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 310, p: 50, c: 0, f: 12, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'beef-steak', name: 'Beef steak (sirloin / rump)', aliases: ['steak', 'stek', 'beef steak', 'wołowina', 'antrikot', 'polędwica wołowa', 'sirloin', 'rump'], unitLabel: 'steak (~200g)', gramsPerUnit: 200, kcal: 340, p: 46, c: 0, f: 17, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'beef-mince', name: 'Lean beef mince (<10% fat)', aliases: ['beef', 'ground beef', 'beef mince', 'wołowina mielona'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 380, p: 51, c: 0, f: 19, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'pork-neck', name: 'Pork neck (karkówka)', aliases: ['karkówka', 'pork neck'], unitLabel: 'thick slice (~150g)', gramsPerUnit: 150, kcal: 345, p: 27, c: 0, f: 26, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'smoked-salmon', name: 'Cold-smoked salmon (łosoś wędzony)', aliases: ['smoked salmon', 'łosoś wędzony', 'salmon', 'łosoś'], unitLabel: '1/2 pack (100g)', gramsPerUnit: 100, kcal: 175, p: 22, c: 0, f: 9.5, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'fresh-salmon', name: 'Fresh salmon fillet', aliases: ['salmon fillet', 'świeży łosoś', 'filet z łososia'], unitLabel: 'fillet (~175g)', gramsPerUnit: 175, kcal: 340, p: 36, c: 0, f: 21, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'white-fish', name: 'White fish fillet (cod / pollock)', aliases: ['cod', 'dorsz', 'fish', 'ryba', 'mintaj', 'tilapia', 'white fish'], unitLabel: 'fillet (~150g)', gramsPerUnit: 150, kcal: 125, p: 27, c: 0, f: 1, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'tuna-can', name: 'Canned tuna in brine (drained)', aliases: ['tuna', 'tuńczyk', 'canned tuna'], unitLabel: 'can (~120g drained)', gramsPerUnit: 120, kcal: 135, p: 30, c: 0, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
-      { id: 'shrimp', name: 'Raw prawns / shrimp', aliases: ['shrimp', 'prawns', 'krewetki'], unitLabel: 'pack (~225g)', gramsPerUnit: 225, kcal: 195, p: 42, c: 1, f: 2, aisle: 'Meat & Fish', defaultSplit: 'half' },
-      { id: 'egg', name: 'Egg (boiled / fried / scrambled)', aliases: ['egg', 'eggs', 'jajko', 'jajka', 'jajecznica', 'boiled egg', 'fried egg'], unitLabel: 'egg', gramsPerUnit: 55, kcal: 75, p: 6.5, c: 0.5, f: 5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'tofu', name: 'Smoked tofu', aliases: ['tofu', 'smoked tofu', 'tofu wędzone'], unitLabel: '1/2 block (90g)', gramsPerUnit: 90, kcal: 130, p: 14, c: 2, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'edamame', name: 'Shelled edamame beans', aliases: ['edamame'], unitLabel: '1/2 bag (150g)', gramsPerUnit: 150, kcal: 185, p: 18, c: 13, f: 7, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'beans', name: 'White / black beans (canned, drained)', aliases: ['beans', 'fasola', 'cannellini', 'black beans', 'white beans'], unitLabel: '1/2 can (120g)', gramsPerUnit: 120, kcal: 130, p: 8.5, c: 22, f: 0.6, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      // Proteins (cat: 'protein' — Pork-free except Pork Neck!)
+      { id: 'turkey-slices', cat: 'protein', name: 'Sliced roasted turkey breast (wędlina z indyka)', aliases: ['turkey', 'turkey breast', 'indyk', 'szynka z indyka', 'wędlina z indyka', 'polędwica z indyka', 'deli turkey', 'poultry'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 22, p: 4.5, c: 0.3, f: 0.4, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'roast-beef', cat: 'protein', name: 'Sliced lean roast beef / bresaola', aliases: ['roast beef', 'rostbef', 'bresaola', 'deli beef', 'wołowina na kanapki'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 28, p: 5, c: 0.3, f: 0.8, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'chicken-breast', cat: 'protein', name: 'Chicken breast fillet', aliases: ['chicken', 'chicken breast', 'kurczak', 'pierś z kurczaka', 'drób'], unitLabel: 'fillet (~200g)', gramsPerUnit: 200, kcal: 220, p: 44, c: 0, f: 4, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'chicken-thigh', cat: 'protein', name: 'Skinless chicken thighs', aliases: ['chicken thigh', 'chicken thighs', 'udka', 'udko z kurczaka'], unitLabel: '2 thighs (~250g)', gramsPerUnit: 250, kcal: 320, p: 47, c: 0, f: 14, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'ground-turkey', cat: 'protein', name: 'Lean ground turkey', aliases: ['ground turkey', 'mielony indyk', 'indyk mielony', 'turkey mince'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 310, p: 50, c: 0, f: 12, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'beef-steak', cat: 'protein', name: 'Beef steak (sirloin / rump)', aliases: ['steak', 'stek', 'beef steak', 'wołowina', 'antrikot', 'polędwica wołowa', 'sirloin', 'rump', 'flank'], unitLabel: 'steak (~200g)', gramsPerUnit: 200, kcal: 340, p: 46, c: 0, f: 17, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'beef-mince', cat: 'protein', name: 'Lean beef mince (<10% fat)', aliases: ['beef', 'ground beef', 'beef mince', 'wołowina mielona', 'minced beef'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 380, p: 51, c: 0, f: 19, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'pork-neck', cat: 'protein', name: 'Pork neck (karkówka)', aliases: ['karkówka', 'pork neck'], unitLabel: 'thick slice (~150g)', gramsPerUnit: 150, kcal: 345, p: 27, c: 0, f: 26, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'smoked-salmon', cat: 'protein', name: 'Cold-smoked salmon (łosoś wędzony)', aliases: ['smoked salmon', 'łosoś wędzony', 'salmon', 'łosoś'], unitLabel: '1/2 pack (100g)', gramsPerUnit: 100, kcal: 175, p: 22, c: 0, f: 9.5, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'fresh-salmon', cat: 'protein', name: 'Fresh salmon fillet', aliases: ['salmon fillet', 'świeży łosoś', 'filet z łososia'], unitLabel: 'fillet (~175g)', gramsPerUnit: 175, kcal: 340, p: 36, c: 0, f: 21, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'white-fish', cat: 'protein', name: 'White fish fillet (cod / pollock)', aliases: ['cod', 'dorsz', 'fish', 'ryba', 'mintaj', 'tilapia', 'white fish'], unitLabel: 'fillet (~150g)', gramsPerUnit: 150, kcal: 125, p: 27, c: 0, f: 1, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'tuna-can', cat: 'protein', name: 'Canned tuna in brine (drained)', aliases: ['tuna', 'tuńczyk', 'canned tuna'], unitLabel: 'can (~120g drained)', gramsPerUnit: 120, kcal: 135, p: 30, c: 0, f: 1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'shrimp', cat: 'protein', name: 'Raw prawns / shrimp (krewetki)', aliases: ['shrimp', 'prawns', 'krewetki', 'king prawns'], unitLabel: 'pack (~225g)', gramsPerUnit: 225, kcal: 195, p: 42, c: 1, f: 2, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'egg', cat: 'protein', name: 'Egg (boiled / fried / scrambled)', aliases: ['egg', 'eggs', 'jajko', 'jajka', 'jajecznica', 'boiled egg', 'fried egg'], unitLabel: 'egg', gramsPerUnit: 55, kcal: 75, p: 6.5, c: 0.5, f: 5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'tofu', cat: 'protein', name: 'Smoked / firm tofu', aliases: ['tofu', 'smoked tofu', 'tofu wędzone'], unitLabel: '1/2 block (90g)', gramsPerUnit: 90, kcal: 130, p: 14, c: 2, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'edamame', cat: 'protein', name: 'Shelled edamame beans', aliases: ['edamame'], unitLabel: '1/2 bag (150g)', gramsPerUnit: 150, kcal: 185, p: 18, c: 13, f: 7, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'beans', cat: 'protein', name: 'White / black beans (canned, drained)', aliases: ['beans', 'fasola', 'cannellini', 'black beans', 'white beans', 'chickpeas', 'ciecierzyca'], unitLabel: '1/2 can (120g)', gramsPerUnit: 120, kcal: 130, p: 8.5, c: 22, f: 0.6, aisle: 'Pantry & Staples', defaultSplit: 'half' },
 
-      // Dairy & Cheese
-      { id: 'cottage-cheese', name: 'Cottage cheese (serek wiejski)', aliases: ['cottage cheese', 'cottage', 'serek wiejski', 'wiejski'], unitLabel: 'tub (200g)', gramsPerUnit: 200, kcal: 195, p: 22, c: 5, f: 10, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'cottage-light', name: 'Light cottage cheese (serek wiejski lekki)', aliases: ['light cottage', 'serek wiejski lekki', 'lekki serek'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 120, p: 16.5, c: 4, f: 4.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'twarog', name: 'Polish curd cheese (twaróg półtłusty)', aliases: ['twaróg', 'twarożek', 'curd cheese', 'quark'], unitLabel: '1/2 block (125g)', gramsPerUnit: 125, kcal: 165, p: 23, c: 4.5, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'skyr', name: 'Natural / Vanilla Skyr', aliases: ['skyr', 'vanilla skyr'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 95, p: 18, c: 6, f: 0.2, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'greek-yogurt', name: 'Greek yogurt (light)', aliases: ['yogurt', 'greek yogurt', 'jogurt', 'jogurt grecki'], unitLabel: 'tbsp (~25g)', gramsPerUnit: 25, kcal: 18, p: 2, c: 1, f: 0.7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'mozzarella-light', name: 'Light mozzarella', aliases: ['mozzarella', 'mozzarella light', 'light mozzarella'], unitLabel: '1/2 ball (62g)', gramsPerUnit: 62, kcal: 105, p: 12.5, c: 1, f: 5.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'yellow-cheese', name: 'Yellow cheese (Gouda / Cheddar)', aliases: ['cheese', 'ser', 'ser żółty', 'cheddar', 'gouda', 'yellow cheese', 'plaster sera'], unitLabel: 'slice (~25g)', gramsPerUnit: 25, kcal: 88, p: 6.2, c: 0.3, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
-      { id: 'parmesan', name: 'Grated Parmesan (Parmezan)', aliases: ['parmesan', 'parmezan', 'parmigiano'], unitLabel: 'tbsp (~10g)', gramsPerUnit: 10, kcal: 42, p: 3.8, c: 0, f: 2.9, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
-      { id: 'feta', name: 'Light feta cheese', aliases: ['feta'], unitLabel: '1/4 block (50g)', gramsPerUnit: 50, kcal: 95, p: 9.5, c: 1, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'halloumi', name: 'Light halloumi cheese', aliases: ['halloumi'], unitLabel: 'slice (~30g)', gramsPerUnit: 30, kcal: 75, p: 7.5, c: 0.8, f: 4.8, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'cream-cheese', name: 'Cream cheese / Almette / Philadelphia', aliases: ['cream cheese', 'almette', 'philadelphia', 'serek śmietankowy', 'serek kanapkowy'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 50, p: 1.4, c: 0.8, f: 4.6, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      // Dairy & Cheese (cat: 'dairy')
+      { id: 'cottage-cheese', cat: 'dairy', name: 'Cottage cheese (serek wiejski)', aliases: ['cottage cheese', 'cottage', 'serek wiejski', 'wiejski', 'ricotta'], unitLabel: 'tub (200g)', gramsPerUnit: 200, kcal: 195, p: 22, c: 5, f: 10, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'cottage-light', cat: 'dairy', name: 'Light cottage cheese (serek wiejski lekki)', aliases: ['light cottage', 'serek wiejski lekki', 'lekki serek'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 120, p: 16.5, c: 4, f: 4.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'twarog', cat: 'dairy', name: 'Polish curd cheese (twaróg półtłusty)', aliases: ['twaróg', 'twarożek', 'curd cheese', 'quark'], unitLabel: '1/2 block (125g)', gramsPerUnit: 125, kcal: 165, p: 23, c: 4.5, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'skyr', cat: 'dairy', name: 'Natural / Vanilla Skyr', aliases: ['skyr', 'vanilla skyr', 'sour cream', 'śmietana', 'cream'], unitLabel: 'tub (150g)', gramsPerUnit: 150, kcal: 95, p: 18, c: 6, f: 0.2, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'greek-yogurt', cat: 'dairy', name: 'Greek yogurt (light)', aliases: ['yogurt', 'greek yogurt', 'jogurt', 'jogurt grecki'], unitLabel: 'tbsp (~25g)', gramsPerUnit: 25, kcal: 18, p: 2, c: 1, f: 0.7, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'mozzarella-light', cat: 'dairy', name: 'Light mozzarella', aliases: ['mozzarella', 'mozzarella light', 'light mozzarella'], unitLabel: '1/2 ball (62g)', gramsPerUnit: 62, kcal: 105, p: 12.5, c: 1, f: 5.5, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'yellow-cheese', cat: 'dairy', name: 'Yellow cheese (Gouda / Cheddar)', aliases: ['cheese', 'ser', 'ser żółty', 'cheddar', 'gouda', 'yellow cheese', 'plaster sera'], unitLabel: 'slice (~25g)', gramsPerUnit: 25, kcal: 88, p: 6.2, c: 0.3, f: 7, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'parmesan', cat: 'dairy', name: 'Grated Parmesan (Parmezan)', aliases: ['parmesan', 'parmezan', 'parmigiano', 'pecorino'], unitLabel: 'tbsp (~10g)', gramsPerUnit: 10, kcal: 42, p: 3.8, c: 0, f: 2.9, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'feta', cat: 'dairy', name: 'Light feta cheese', aliases: ['feta'], unitLabel: '1/4 block (50g)', gramsPerUnit: 50, kcal: 95, p: 9.5, c: 1, f: 6, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'halloumi', cat: 'dairy', name: 'Light halloumi cheese', aliases: ['halloumi'], unitLabel: 'slice (~30g)', gramsPerUnit: 30, kcal: 75, p: 7.5, c: 0.8, f: 4.8, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'cream-cheese', cat: 'dairy', name: 'Cream cheese / Almette / Philadelphia', aliases: ['cream cheese', 'almette', 'philadelphia', 'serek śmietankowy', 'serek kanapkowy'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 50, p: 1.4, c: 0.8, f: 4.6, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
 
-      // Spreads, Sauces & Fats
-      { id: 'butter', name: 'Butter (masło)', aliases: ['butter', 'masło'], unitLabel: 'tsp (~5g)', gramsPerUnit: 5, kcal: 37, p: 0, c: 0, f: 4.1, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
-      { id: 'olive-oil', name: 'Olive oil (oliwa)', aliases: ['olive oil', 'oliwa', 'oil', 'olej'], unitLabel: 'tsp (~5ml)', gramsPerUnit: 5, kcal: 41, p: 0, c: 0, f: 4.6, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'mayo', name: 'Mayonnaise (majonez)', aliases: ['mayo', 'mayonnaise', 'majonez'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 100, p: 0.2, c: 0.5, f: 11, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'light-mayo', name: 'Light mayonnaise', aliases: ['light mayo', 'majonez lekki'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 45, p: 0.2, c: 1.5, f: 4.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'pesto', name: 'Basil pesto', aliases: ['pesto'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 70, p: 0.8, c: 1, f: 7, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'hummus', name: 'Hummus', aliases: ['hummus'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 48, p: 1.5, c: 3.5, f: 3, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
-      { id: 'mustard', name: 'Mustard / Horseradish (musztarda / chrzan)', aliases: ['mustard', 'musztarda', 'horseradish', 'chrzan', 'dijon'], unitLabel: 'tsp (~8g)', gramsPerUnit: 8, kcal: 8, p: 0.3, c: 0.7, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'half' },
-      { id: 'ketchup', name: 'Ketchup / Tomato salsa', aliases: ['ketchup', 'salsa'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 15, p: 0.2, c: 3.5, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
-      { id: 'soy-sauce', name: 'Soy sauce (sos sojowy)', aliases: ['soy sauce', 'sos sojowy', 'teriyaki'], unitLabel: 'tbsp (~15ml)', gramsPerUnit: 15, kcal: 10, p: 1.3, c: 1, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
-      { id: 'honey', name: 'Honey (miód)', aliases: ['honey', 'miód'], unitLabel: 'tsp (~7g)', gramsPerUnit: 7, kcal: 22, p: 0, c: 5.8, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'peanut-butter', name: 'Peanut butter (masło orzechowe)', aliases: ['peanut butter', 'masło orzechowe'], unitLabel: 'tsp (~8g)', gramsPerUnit: 8, kcal: 48, p: 2, c: 1.5, f: 4, aisle: 'Pantry & Staples', defaultSplit: 'third' },
-      { id: 'avocado', name: 'Avocado (awokado)', aliases: ['avocado', 'awokado'], unitLabel: '1/2 avocado (~70g)', gramsPerUnit: 70, kcal: 115, p: 1.5, c: 6, f: 10.5, aisle: 'Produce', defaultSplit: 'third' },
-      { id: 'nuts', name: 'Walnuts / Almonds (orzechy)', aliases: ['nuts', 'walnuts', 'almonds', 'orzechy', 'migdały'], unitLabel: 'small handful (15g)', gramsPerUnit: 15, kcal: 98, p: 2.5, c: 2, f: 9.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      // Spreads, Sauces & Fats (cat: 'sauce')
+      { id: 'butter', cat: 'sauce', name: 'Butter (masło)', aliases: ['butter', 'masło'], unitLabel: 'tsp (~5g)', gramsPerUnit: 5, kcal: 37, p: 0, c: 0, f: 4.1, aisle: 'Dairy & Eggs', defaultSplit: 'third' },
+      { id: 'olive-oil', cat: 'sauce', name: 'Olive oil / Sesame oil (oliwa / olej)', aliases: ['olive oil', 'oliwa', 'oil', 'olej', 'sesame oil', 'vegetable oil'], unitLabel: 'tsp (~5ml)', gramsPerUnit: 5, kcal: 41, p: 0, c: 0, f: 4.6, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'passata', cat: 'sauce', name: 'Tomato passata / marinara', aliases: ['passata', 'tomato sauce', 'marinara', 'chopped tomatoes', 'pomidory z puszki', 'tomato puree'], unitLabel: '1/2 bottle (250ml)', gramsPerUnit: 250, kcal: 75, p: 3.5, c: 13, f: 0.5, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'coconut-milk-light', cat: 'sauce', name: 'Light coconut milk', aliases: ['coconut milk', 'mleko kokosowe', 'mleczko kokosowe'], unitLabel: '1/2 can (200ml)', gramsPerUnit: 200, kcal: 140, p: 1.5, c: 4, f: 13, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'sweet-chili', cat: 'sauce', name: 'Sweet chili / Hoisin sauce', aliases: ['sweet chili', 'sweet chilli', 'hoisin', 'oyster sauce', 'sriracha', 'dipping sauce'], unitLabel: 'tbsp (~18g)', gramsPerUnit: 18, kcal: 35, p: 0.2, c: 8.5, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'mayo', cat: 'sauce', name: 'Mayonnaise (majonez)', aliases: ['mayo', 'mayonnaise', 'majonez'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 100, p: 0.2, c: 0.5, f: 11, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'light-mayo', cat: 'sauce', name: 'Light mayonnaise', aliases: ['light mayo', 'majonez lekki'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 45, p: 0.2, c: 1.5, f: 4.2, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'pesto', cat: 'sauce', name: 'Basil pesto', aliases: ['pesto'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 70, p: 0.8, c: 1, f: 7, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'hummus', cat: 'sauce', name: 'Hummus', aliases: ['hummus'], unitLabel: 'tbsp (~20g)', gramsPerUnit: 20, kcal: 48, p: 1.5, c: 3.5, f: 3, aisle: 'Dairy & Eggs', defaultSplit: 'half' },
+      { id: 'mustard', cat: 'sauce', name: 'Mustard / Horseradish (musztarda / chrzan)', aliases: ['mustard', 'musztarda', 'horseradish', 'chrzan', 'dijon'], unitLabel: 'tsp (~8g)', gramsPerUnit: 8, kcal: 8, p: 0.3, c: 0.7, f: 0.3, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'ketchup', cat: 'sauce', name: 'Ketchup / Tomato salsa', aliases: ['ketchup', 'salsa'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 15, p: 0.2, c: 3.5, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'soy-sauce', cat: 'sauce', name: 'Soy sauce / Fish sauce (sos sojowy)', aliases: ['soy sauce', 'sos sojowy', 'teriyaki', 'fish sauce', 'tamari'], unitLabel: 'tbsp (~15ml)', gramsPerUnit: 15, kcal: 10, p: 1.3, c: 1, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'honey', cat: 'sauce', name: 'Honey / Maple syrup (miód)', aliases: ['honey', 'miód', 'maple syrup', 'sugar', 'brown sugar'], unitLabel: 'tsp (~7g)', gramsPerUnit: 7, kcal: 22, p: 0, c: 5.8, f: 0, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'peanut-butter', cat: 'sauce', name: 'Peanut butter (masło orzechowe)', aliases: ['peanut butter', 'masło orzechowe', 'peanuts', 'orzeszki ziemne'], unitLabel: 'tbsp (~15g)', gramsPerUnit: 15, kcal: 90, p: 3.8, c: 3, f: 7.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
+      { id: 'avocado', cat: 'sauce', name: 'Avocado (awokado)', aliases: ['avocado', 'awokado'], unitLabel: '1/2 avocado (~70g)', gramsPerUnit: 70, kcal: 115, p: 1.5, c: 6, f: 10.5, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'nuts', cat: 'sauce', name: 'Walnuts / Almonds / Peanuts (orzechy)', aliases: ['nuts', 'walnuts', 'almonds', 'orzechy', 'migdały', 'cashews'], unitLabel: 'small handful (15g)', gramsPerUnit: 15, kcal: 98, p: 2.5, c: 2, f: 9.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
 
-      // Veggies & Fruit
-      { id: 'tomato', name: 'Tomato (pomidor)', aliases: ['tomato', 'tomatoes', 'pomidor', 'pomidory', 'cherry tomatoes', 'pomidorki'], unitLabel: 'medium (~120g)', gramsPerUnit: 120, kcal: 22, p: 1, c: 4.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'cucumber', name: 'Fresh cucumber (ogórek)', aliases: ['cucumber', 'ogórek', 'ogórek świeży'], unitLabel: '1/2 cucumber (~100g)', gramsPerUnit: 100, kcal: 15, p: 0.7, c: 3, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'pickles', name: 'Pickled cucumber (ogórek kiszony)', aliases: ['pickle', 'pickles', 'ogórek kiszony', 'ogórki kiszone', 'kiszony', 'konserwowy'], unitLabel: 'pickle (~40g)', gramsPerUnit: 40, kcal: 6, p: 0.3, c: 1, f: 0.1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
-      { id: 'radish', name: 'Radishes (rzodkiewka)', aliases: ['radish', 'radishes', 'rzodkiewka', 'rzodkiewki'], unitLabel: '5 radishes (~50g)', gramsPerUnit: 50, kcal: 8, p: 0.4, c: 1.7, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'bell-pepper', name: 'Bell pepper (papryka)', aliases: ['pepper', 'bell pepper', 'papryka'], unitLabel: '1/2 pepper (~80g)', gramsPerUnit: 80, kcal: 22, p: 0.8, c: 5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'greens', name: 'Arugula / Lettuce / Spinach', aliases: ['arugula', 'rukola', 'lettuce', 'sałata', 'spinach', 'szpinak', 'greens', 'salad'], unitLabel: 'big handful (~40g)', gramsPerUnit: 40, kcal: 10, p: 1, c: 1.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'onion-chives', name: 'Onion / Chives / Scallions', aliases: ['onion', 'cebula', 'chives', 'szczypiorek', 'scallions', 'red onion'], unitLabel: 'handful / 1/2 onion', gramsPerUnit: 40, kcal: 16, p: 0.5, c: 3.5, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'mushrooms', name: 'Mushrooms (pieczarki)', aliases: ['mushrooms', 'pieczarki'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 22, p: 3, c: 3, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'broccoli', name: 'Broccoli / Green beans', aliases: ['broccoli', 'brokuł', 'green beans', 'fasolka'], unitLabel: 'portion (~150g)', gramsPerUnit: 150, kcal: 50, p: 4, c: 9, f: 0.5, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'kimchi', name: 'Kimchi', aliases: ['kimchi'], unitLabel: '2 tbsp (~60g)', gramsPerUnit: 60, kcal: 15, p: 1, c: 2.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'berries', name: 'Berries (strawberries / blueberries)', aliases: ['berries', 'strawberries', 'blueberries', 'truskawki', 'borówki', 'maliny', 'jagody'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 45, p: 0.8, c: 10, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
-      { id: 'banana', name: 'Banana (banan)', aliases: ['banana', 'banan'], unitLabel: '1/2 banana (~60g)', gramsPerUnit: 60, kcal: 55, p: 0.7, c: 14, f: 0.2, aisle: 'Produce', defaultSplit: 'third' },
-      { id: 'apple', name: 'Apple (jabłko)', aliases: ['apple', 'jabłko'], unitLabel: 'medium (~150g)', gramsPerUnit: 150, kcal: 78, p: 0.4, c: 20, f: 0.2, aisle: 'Produce', defaultSplit: 'half' }
+      // Veggies & Fruit (cat: 'veg')
+      { id: 'tomato', cat: 'veg', name: 'Tomato (pomidor)', aliases: ['tomato', 'tomatoes', 'pomidor', 'pomidory', 'cherry tomatoes', 'pomidorki'], unitLabel: 'medium (~120g)', gramsPerUnit: 120, kcal: 22, p: 1, c: 4.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'cucumber', cat: 'veg', name: 'Fresh cucumber (ogórek)', aliases: ['cucumber', 'ogórek', 'ogórek świeży'], unitLabel: '1/2 cucumber (~100g)', gramsPerUnit: 100, kcal: 15, p: 0.7, c: 3, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'carrot', cat: 'veg', name: 'Carrot (marchewka)', aliases: ['carrot', 'carrots', 'marchew', 'marchewka'], unitLabel: 'medium (~75g)', gramsPerUnit: 75, kcal: 30, p: 0.7, c: 7, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'cabbage', cat: 'veg', name: 'Cabbage / Pak choi (kapusta)', aliases: ['cabbage', 'kapusta', 'bok choy', 'pak choi', 'coleslaw', 'bean sprouts'], unitLabel: '2 big handfuls (~150g)', gramsPerUnit: 150, kcal: 35, p: 2, c: 7, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'zucchini', cat: 'veg', name: 'Zucchini (cukinia)', aliases: ['zucchini', 'courgette', 'cukinia'], unitLabel: '1/2 medium (~150g)', gramsPerUnit: 150, kcal: 26, p: 1.8, c: 4.5, f: 0.4, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'pickles', cat: 'veg', name: 'Pickled cucumber (ogórek kiszony)', aliases: ['pickle', 'pickles', 'ogórek kiszony', 'ogórki kiszone', 'kiszony', 'konserwowy'], unitLabel: 'pickle (~40g)', gramsPerUnit: 40, kcal: 6, p: 0.3, c: 1, f: 0.1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'radish', cat: 'veg', name: 'Radishes (rzodkiewka)', aliases: ['radish', 'radishes', 'rzodkiewka', 'rzodkiewki'], unitLabel: '5 radishes (~50g)', gramsPerUnit: 50, kcal: 8, p: 0.4, c: 1.7, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'bell-pepper', cat: 'veg', name: 'Bell pepper (papryka)', aliases: ['pepper', 'bell pepper', 'papryka', 'red pepper'], unitLabel: '1/2 pepper (~80g)', gramsPerUnit: 80, kcal: 22, p: 0.8, c: 5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'greens', cat: 'veg', name: 'Arugula / Lettuce / Spinach', aliases: ['arugula', 'rukola', 'lettuce', 'sałata', 'spinach', 'szpinak', 'greens', 'salad'], unitLabel: 'big handful (~40g)', gramsPerUnit: 40, kcal: 10, p: 1, c: 1.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'mint-cilantro', cat: 'veg', name: 'Fresh herbs (mint / cilantro / basil / dill)', aliases: ['mint', 'cilantro', 'coriander', 'basil', 'dill', 'parsley', 'mięta', 'kolendra', 'bazylia', 'koper', 'herbs'], unitLabel: 'bunch / handful', gramsPerUnit: 20, kcal: 6, p: 0.5, c: 1, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'nori', cat: 'veg', name: 'Sushi nori seaweed sheets', aliases: ['nori', 'seaweed', 'algi'], unitLabel: '2 sheets', gramsPerUnit: 6, kcal: 10, p: 1.5, c: 1, f: 0.1, aisle: 'Pantry & Staples', defaultSplit: 'half' },
+      { id: 'onion-chives', cat: 'veg', name: 'Onion / Chives / Scallions', aliases: ['onion', 'cebula', 'chives', 'szczypiorek', 'scallions', 'spring onion', 'red onion', 'garlic', 'czosnek', 'ginger'], unitLabel: 'handful / 1/2 onion', gramsPerUnit: 40, kcal: 16, p: 0.5, c: 3.5, f: 0.1, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'mushrooms', cat: 'veg', name: 'Mushrooms (pieczarki)', aliases: ['mushrooms', 'pieczarki', 'shiitake'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 22, p: 3, c: 3, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'broccoli', cat: 'veg', name: 'Broccoli / Green beans', aliases: ['broccoli', 'brokuł', 'green beans', 'fasolka', 'asparagus'], unitLabel: 'portion (~150g)', gramsPerUnit: 150, kcal: 50, p: 4, c: 9, f: 0.5, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'kimchi', cat: 'veg', name: 'Kimchi', aliases: ['kimchi'], unitLabel: '2 tbsp (~60g)', gramsPerUnit: 60, kcal: 15, p: 1, c: 2.5, f: 0.2, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'mango', cat: 'veg', name: 'Fresh mango', aliases: ['mango'], unitLabel: '1/2 mango (~100g)', gramsPerUnit: 100, kcal: 60, p: 0.8, c: 15, f: 0.4, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'berries', cat: 'veg', name: 'Berries (strawberries / blueberries)', aliases: ['berries', 'strawberries', 'blueberries', 'truskawki', 'borówki', 'maliny', 'jagody'], unitLabel: 'handful (~100g)', gramsPerUnit: 100, kcal: 45, p: 0.8, c: 10, f: 0.3, aisle: 'Produce', defaultSplit: 'half' },
+      { id: 'banana', cat: 'veg', name: 'Banana (banan)', aliases: ['banana', 'banan'], unitLabel: '1/2 banana (~60g)', gramsPerUnit: 60, kcal: 55, p: 0.7, c: 14, f: 0.2, aisle: 'Produce', defaultSplit: 'third' },
+      { id: 'apple', cat: 'veg', name: 'Apple (jabłko)', aliases: ['apple', 'jabłko'], unitLabel: 'medium (~150g)', gramsPerUnit: 150, kcal: 78, p: 0.4, c: 20, f: 0.2, aisle: 'Produce', defaultSplit: 'half' }
     ];
 
     const ING_MAP = Object.fromEntries(INGREDIENTS_DB.map(i => [i.id, i]));
 
-    const CRAVING_PRESETS = [
+    // =========================================================================
+    // 1C. INSTANT CRAVING RECIPE CATALOG (Editable + Swappable + No-Scale)
+    // =========================================================================
+    const CRAVING_RECIPES = [
       {
-        key: 'sandwich',
-        label: 'Sandwiches',
-        keywords: ['sandwich', 'sandwiches', 'kanapk', 'toast', 'toastie', 'melts', 'tartine', 'sub', 'panini', 'bułk', 'bruschetta', 'wrap', 'pita', 'flatbread'],
-        starters: ['sourdough', 'rye-bread', 'graham-roll', 'turkey-slices', 'roast-beef', 'smoked-salmon', 'cottage-cheese', 'egg', 'mozzarella-light', 'yellow-cheese', 'cream-cheese', 'butter', 'skyr', 'tomato', 'cucumber', 'pickles', 'greens', 'avocado'],
-        defaultType: 'quick'
+        id: 'crv-fresh-springrolls',
+        name: 'Vietnamese Shrimp & Chicken Fresh Spring Rolls (Gỏi Cuốn)',
+        keywords: ['springroll', 'springrolls', 'spring roll', 'spring rolls', 'summer roll', 'summer rolls', 'sajgonki', 'rice paper', 'goi cuon'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 25,
+        tagline: 'High-protein fresh rice-paper spring rolls stuffed with juicy prawns, seared chicken, crisp veggies, mint & peanut-soy dip.',
+        items: [
+          { ingId: 'shrimp', qty: 1, split: 'half' },
+          { ingId: 'chicken-breast', qty: 1, split: 'half' },
+          { ingId: 'rice-paper', qty: 5, split: 'third' },
+          { ingId: 'rice-noodles', qty: 1.5, split: 'third' },
+          { ingId: 'cucumber', qty: 2, split: 'half' },
+          { ingId: 'carrot', qty: 2, split: 'half' },
+          { ingId: 'greens', qty: 2, split: 'half' },
+          { ingId: 'mint-cilantro', qty: 1, split: 'half' },
+          { ingId: 'peanut-butter', qty: 2, split: 'third' },
+          { ingId: 'soy-sauce', qty: 2, split: 'half' }
+        ],
+        steps: [
+          'Quickly pan-sear shrimp (2–3 min) and sliced chicken breast (5–6 min) with garlic, salt, and a splash of soy sauce.',
+          'Soak rice noodles in boiling water for 4 min, drain, and rinse cold. Julienne cucumber and carrot into thin matchsticks.',
+          'Whisk peanut butter with soy sauce, 1 tsp honey/lime, and warm water until silky dipping sauce forms.',
+          'Dip 1 rice paper sheet in warm water for 10 sec, lay flat, layer lettuce, herbs, veggies, noodles (lighter for yours, fuller for his), chicken & shrimp, fold sides in and roll tightly!'
+        ]
       },
       {
-        key: 'cottage',
-        label: 'Cottage Cheese Bowl',
-        keywords: ['cottage', 'serek', 'twaróg', 'twarożek', 'twarog', 'skyr', 'bowl', 'sweet'],
-        starters: ['cottage-cheese', 'cottage-light', 'twarog', 'skyr', 'egg', 'rye-bread', 'radish', 'cucumber', 'onion-chives', 'tomato', 'berries', 'banana', 'granola', 'peanut-butter', 'honey'],
-        defaultType: 'quick'
+        id: 'crv-airfryer-springrolls',
+        name: 'Air Fryer Crispy Chicken & Veggie Spring Rolls (Sajgonki)',
+        keywords: ['springroll', 'springrolls', 'spring roll', 'spring rolls', 'sajgonki', 'crispy spring', 'egg roll', 'egg rolls'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['airfryer', 'pan'],
+        timeMin: 30,
+        tagline: 'Golden, crunchy air-fried sajgonki packed with savory ground turkey/chicken, cabbage, mushrooms, and sweet chili dip.',
+        items: [
+          { ingId: 'ground-turkey', qty: 2, split: 'half' },
+          { ingId: 'spring-roll-pastry', qty: 4, split: 'third' },
+          { ingId: 'cabbage', qty: 2, split: 'half' },
+          { ingId: 'carrot', qty: 2, split: 'half' },
+          { ingId: 'mushrooms', qty: 1.5, split: 'half' },
+          { ingId: 'soy-sauce', qty: 2, split: 'half' },
+          { ingId: 'olive-oil', qty: 2, split: 'third' },
+          { ingId: 'sweet-chili', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Stir-fry the ground turkey/chicken in a hot pan with grated ginger, garlic, shredded cabbage, grated carrot, diced mushrooms, and soy sauce for 6–7 min until dry and savory.',
+          'Spoon filling onto each spring roll wrapper, fold sides in, roll tightly, and seal edge with water.',
+          'Brush lightly with oil and air fry at 200°C for 10–12 min, flipping halfway until deeply golden and crunchy.',
+          'Serve with sweet chili dip and extra crisp cucumber salad (make 3 rolls + extra protein filling bowl for you, 5 rolls for him!).'
+        ]
       },
       {
-        key: 'steak',
-        label: 'Steak Plate',
-        keywords: ['steak', 'stek', 'beef', 'wołowin', 'sirloin', 'rump'],
-        starters: ['beef-steak', 'potatoes', 'sourdough', 'cooked-rice', 'butter', 'olive-oil', 'greens', 'tomato', 'pickles', 'kimchi', 'parmesan', 'broccoli'],
-        defaultType: 'quick'
+        id: 'crv-pad-thai',
+        name: 'High-Protein Chicken & Shrimp Pad Thai',
+        keywords: ['pad thai', 'padthai', 'thai noodles', 'stir fry', 'noodles'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 25,
+        tagline: 'Tangy, savory street-style Pad Thai loaded with chicken breast, king prawns, scrambled egg, and crunchy peanuts.',
+        items: [
+          { ingId: 'chicken-breast', qty: 1, split: 'half' },
+          { ingId: 'shrimp', qty: 1, split: 'half' },
+          { ingId: 'egg', qty: 2, split: 'half' },
+          { ingId: 'rice-noodles', qty: 3, split: 'third' },
+          { ingId: 'bell-pepper', qty: 2, split: 'half' },
+          { ingId: 'cabbage', qty: 1, split: 'half' },
+          { ingId: 'soy-sauce', qty: 3, split: 'half' },
+          { ingId: 'honey', qty: 2, split: 'third' },
+          { ingId: 'nuts', qty: 1.5, split: 'third' }
+        ],
+        steps: [
+          'Soak rice noodles in warm water 8–10 min until pliable, then drain.',
+          'Stir-fry sliced chicken 4 min and prawns 2 min in a hot pan; push aside and scramble 2 eggs.',
+          'Toss in sliced pepper, shredded cabbage, drained noodles, soy/fish sauce, lime juice, and honey. Toss 3 min until glossy.',
+          'Plate noodles 1/3 for you and 2/3 for him, split chicken & prawns 50/50, and top with crushed peanuts and lime.'
+        ]
       },
       {
-        key: 'rice',
-        label: 'Asian Rice Bowl',
-        keywords: ['rice', 'ryż', 'asian', 'teriyaki', 'bulgogi', 'curry', 'poke', 'salmon', 'łosoś', 'karkówk', 'pork'],
-        starters: ['cooked-rice', 'chicken-breast', 'chicken-thigh', 'beef-mince', 'pork-neck', 'fresh-salmon', 'shrimp', 'egg', 'edamame', 'tofu', 'kimchi', 'cucumber', 'broccoli', 'soy-sauce', 'avocado'],
-        defaultType: 'main'
+        id: 'crv-ramen',
+        name: '15-Min High-Protein Chicken & Jammy Egg Ramen',
+        keywords: ['ramen', 'noodle soup', 'zupa', 'soup', 'udon'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 20,
+        tagline: 'Rich garlicky miso-soy ramen broth topped with seared chicken breast, 4 jammy eggs, mushrooms, and kimchi.',
+        items: [
+          { ingId: 'chicken-breast', qty: 1.5, split: 'half' },
+          { ingId: 'egg', qty: 4, split: 'half' },
+          { ingId: 'ramen-noodles', qty: 2.5, split: 'third' },
+          { ingId: 'mushrooms', qty: 2, split: 'half' },
+          { ingId: 'greens', qty: 2, split: 'half' },
+          { ingId: 'kimchi', qty: 2, split: 'half' },
+          { ingId: 'soy-sauce', qty: 3, split: 'half' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' }
+        ],
+        steps: [
+          'Soft-boil 4 eggs for 6.5 min, cool in cold water, and peel.',
+          'Simmer 4 mugs chicken broth with garlic, ginger, mushrooms, and soy sauce for 10 min; cook ramen noodles right in the broth for the final 3 min.',
+          'Sear sliced chicken breast in a separate pan until golden and crisp.',
+          'Split noodles 1/3 you / 2/3 him, pour hot broth over spinach, and top 50/50 with chicken, 2 halved eggs each, kimchi, and scallions.'
+        ]
       },
       {
-        key: 'pasta',
-        label: 'Italian Pasta',
-        keywords: ['pasta', 'makaron', 'spaghetti', 'penne', 'italian', 'ragu', 'bolognese', 'tuscan', 'shrimp'],
-        starters: ['dry-pasta', 'chicken-breast', 'beef-mince', 'shrimp', 'mozzarella-light', 'parmesan', 'skyr', 'pesto', 'olive-oil', 'tomato', 'greens', 'mushrooms'],
-        defaultType: 'main'
+        id: 'crv-pho',
+        name: 'Vietnamese Spiced Beef Pho Bowl',
+        keywords: ['pho', 'vietnamese', 'wietnamska'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 30,
+        tagline: 'Fragrant star-anise & ginger broth poured over tender thin-sliced beef steak, rice noodles, and piles of fresh herbs.',
+        items: [
+          { ingId: 'beef-steak', qty: 2, split: 'half' },
+          { ingId: 'rice-noodles', qty: 3, split: 'third' },
+          { ingId: 'onion-chives', qty: 2, split: 'half' },
+          { ingId: 'mint-cilantro', qty: 2, split: 'half' },
+          { ingId: 'soy-sauce', qty: 2, split: 'half' },
+          { ingId: 'cabbage', qty: 1, split: 'half' }
+        ],
+        steps: [
+          'Simmer 4 mugs beef broth with charred onion, ginger, cinnamon stick, star anise, and fish/soy sauce for 20 min.',
+          'Soak rice noodles until tender and divide into two big bowls (1/3 for you, 2/3 for him).',
+          'Slice beef steak paper-thin (or quickly sear 1 min) and lay 50/50 over the noodles.',
+          'Ladle boiling strained broth directly over the beef so it stays rosy and tender; pile high with herbs, bean sprouts/cabbage, and lime.'
+        ]
       },
       {
-        key: 'eggs',
-        label: 'Egg Plate',
-        keywords: ['egg', 'eggs', 'jajk', 'jajecznic', 'omelette', 'omlet', 'breakfast'],
-        starters: ['egg', 'sourdough', 'rye-bread', 'cottage-cheese', 'turkey-slices', 'smoked-salmon', 'yellow-cheese', 'butter', 'tomato', 'onion-chives', 'mushrooms', 'avocado'],
-        defaultType: 'quick'
+        id: 'crv-gyoza',
+        name: 'Pan-Crisped Chicken & Mushroom Gyoza Dumplings',
+        keywords: ['gyoza', 'dumplings', 'dumpling', 'pierogi', 'pierożki'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 35,
+        tagline: 'Crispy-bottomed steamed chicken & cabbage dumplings served with a punchy soy-garlic dipping sauce.',
+        items: [
+          { ingId: 'ground-turkey', qty: 2, split: 'half' },
+          { ingId: 'dumpling-wrappers', qty: 3, split: 'third' },
+          { ingId: 'cabbage', qty: 2, split: 'half' },
+          { ingId: 'mushrooms', qty: 1.5, split: 'half' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' },
+          { ingId: 'soy-sauce', qty: 3, split: 'half' },
+          { ingId: 'olive-oil', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Mix ground turkey/chicken with finely minced cabbage, mushrooms, garlic, ginger, scallions, and 2 tbsp soy sauce.',
+          'Fill and pleat dumpling wrappers (or roll out dough circles).',
+          'Sear flat bottoms in a pan with 1 tsp oil for 2 min until golden, add 1/3 cup water, cover, and steam 6 min until cooked through.',
+          'Serve 1/3 of dumplings + extra stir-fried filling bowl for you, 2/3 dumplings for him, with soy-vinegar dip.'
+        ]
+      },
+      {
+        id: 'crv-sushi-poke',
+        name: 'High-Protein Salmon, Edamame & Nori Sushi Bowl',
+        keywords: ['sushi', 'poke', 'maki', 'salmon bowl', 'poke bowl'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['ricecooker'],
+        timeMin: 20,
+        tagline: 'All the flavor of sushi rolls in 15 minutes — flaky or smoked salmon, edamame, avocado, crisp nori, and rice.',
+        items: [
+          { ingId: 'fresh-salmon', qty: 2, split: 'half' },
+          { ingId: 'edamame', qty: 2, split: 'half' },
+          { ingId: 'cooked-rice', qty: 4, split: 'third' },
+          { ingId: 'cucumber', qty: 2, split: 'half' },
+          { ingId: 'avocado', qty: 1.5, split: 'third' },
+          { ingId: 'nori', qty: 2, split: 'half' },
+          { ingId: 'soy-sauce', qty: 2, split: 'half' }
+        ],
+        steps: [
+          'Cook rice in the rice cooker and season with a splash of rice vinegar and pinch of salt.',
+          'Air fry salmon fillets at 190°C for 9 min (or swap salmon for smoked salmon for zero cooking!). Warm shelled edamame 3 min.',
+          'Split rice 1/3 for you and 2/3 for him; pile on 50/50 salmon & edamame, sliced cucumber, avocado, and torn crispy nori.'
+        ]
+      },
+      {
+        id: 'crv-pizza',
+        name: 'Air Fryer / Oven High-Protein Crispy Chicken Pizza',
+        keywords: ['pizza', 'pinsa', 'flatbread'],
+        cuisine: 'Italian',
+        type: 'main',
+        appliances: ['oven', 'airfryer'],
+        timeMin: 20,
+        tagline: 'Crisp thin-crust pizza loaded with herb passata, seared chicken, light mozzarella, mushrooms, and peppery arugula.',
+        items: [
+          { ingId: 'pizza-base', qty: 3, split: 'third' },
+          { ingId: 'chicken-breast', qty: 2, split: 'half' },
+          { ingId: 'mozzarella-light', qty: 2, split: 'half' },
+          { ingId: 'passata', qty: 1, split: 'half' },
+          { ingId: 'mushrooms', qty: 1.5, split: 'half' },
+          { ingId: 'bell-pepper', qty: 1, split: 'half' },
+          { ingId: 'greens', qty: 2, split: 'half' }
+        ],
+        steps: [
+          'Preheat oven to 220°C (or air fryer 200°C). Quickly pan-sear diced chicken breast with oregano and garlic (5 min).',
+          'Spread passata over the pizza/pinsa bases, pile chicken, sliced mushrooms, bell pepper, and torn light mozzarella.',
+          'Bake 10–12 min until crust is blistered and cheese bubbles. Top with fresh arugula and split 1/3 crust for you (+ extra chicken & salad), 2/3 for him.'
+        ]
+      },
+      {
+        id: 'crv-carbonara',
+        name: 'Pork-Free High-Protein Carbonara (Crispy Turkey & Egg)',
+        keywords: ['carbonara', 'spaghetti', 'pasta', 'alfredo'],
+        cuisine: 'Italian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 20,
+        tagline: 'Silky Roman egg-and-parmesan carbonara using crisp pan-seared turkey breast (zero pork/bacon!) and extra protein.',
+        items: [
+          { ingId: 'dry-pasta', qty: 2.5, split: 'third' },
+          { ingId: 'chicken-breast', qty: 1.5, split: 'half' },
+          { ingId: 'turkey-slices', qty: 6, split: 'half' },
+          { ingId: 'egg', qty: 4, split: 'half' },
+          { ingId: 'parmesan', qty: 4, split: 'third' },
+          { ingId: 'greens', qty: 2, split: 'half' }
+        ],
+        steps: [
+          'Boil pasta in salted water (save 1 full mug of starchy pasta water!).',
+          'Crisp diced turkey breast + seasoned chicken strips in a pan with cracked black pepper until golden.',
+          'Whisk 4 eggs with grated parmesan and lots of black pepper. Take pan OFF the heat, toss hot pasta with turkey/chicken, then pour in egg mix with splashes of pasta water until glossy and creamy.',
+          'Serve 1/3 pasta for you + big arugula side, 2/3 pasta for him, splitting meat & creamy sauce 50/50.'
+        ]
+      },
+      {
+        id: 'crv-lasagna',
+        name: 'High-Protein Lean Beef & Creamy Cottage Cheese Lasagna',
+        keywords: ['lasagna', 'lasagne', 'lazania', 'baked pasta'],
+        cuisine: 'Italian',
+        type: 'main',
+        appliances: ['oven', 'pan'],
+        timeMin: 50,
+        tagline: 'Bubble-baked Italian beef lasagna where blended cottage cheese replaces heavy béchamel for massive protein.',
+        items: [
+          { ingId: 'beef-mince', qty: 2, split: 'half' },
+          { ingId: 'dry-pasta', qty: 2.5, split: 'third' },
+          { ingId: 'passata', qty: 2, split: 'half' },
+          { ingId: 'cottage-cheese', qty: 1.5, split: 'half' },
+          { ingId: 'mozzarella-light', qty: 2, split: 'half' },
+          { ingId: 'greens', qty: 2, split: 'half' }
+        ],
+        steps: [
+          'Brown lean beef mince with onion, garlic, oregano, and passata; simmer 15 min.',
+          'Blend or mash cottage cheese with a pinch of nutmeg and salt for a creamy high-protein white layer.',
+          'Layer beef ragù, lasagna sheets, spinach, and cottage cheese in an oven dish; top with light mozzarella.',
+          'Bake at 190°C for 30 min until golden and bubbling. Serve 40% + big salad for you, 60% for him.'
+        ]
+      },
+      {
+        id: 'crv-tacos',
+        name: 'High-Protein Loaded Beef & Black Bean Tacos',
+        keywords: ['taco', 'tacos', 'burrito', 'mexican', 'wrap', 'fajita'],
+        cuisine: 'Global',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 20,
+        tagline: 'Spiced lean beef & black bean tacos topped with crisp peppers, salsa, skyr cream, and avocado.',
+        items: [
+          { ingId: 'beef-mince', qty: 2, split: 'half' },
+          { ingId: 'tortilla', qty: 3, split: 'third' },
+          { ingId: 'beans', qty: 1.5, split: 'half' },
+          { ingId: 'bell-pepper', qty: 2, split: 'half' },
+          { ingId: 'skyr', qty: 1, split: 'half' },
+          { ingId: 'ketchup', qty: 3, split: 'half' },
+          { ingId: 'avocado', qty: 1.5, split: 'third' }
+        ],
+        steps: [
+          'Sear lean beef mince with cumin, smoked paprika, garlic, chili, and diced bell peppers (8 min); stir in drained black beans and salsa.',
+          'Warm tortillas briefly in a dry pan or air fryer (1 wrap + taco salad bowl for you, 2 wraps for him).',
+          'Divide beef & beans 50/50 and top with skyr, salsa, and sliced avocado.'
+        ]
+      },
+      {
+        id: 'crv-butter-chicken',
+        name: 'Skyr-Lightened Butter Chicken & Jasmine Rice',
+        keywords: ['butter chicken', 'tikka', 'indian', 'curry', 'indyjskie'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan', 'ricecooker'],
+        timeMin: 30,
+        tagline: 'Velvety, warmly spiced tomato-butter chicken made high-protein with natural skyr and light coconut milk.',
+        items: [
+          { ingId: 'chicken-breast', qty: 2.5, split: 'half' },
+          { ingId: 'passata', qty: 1.5, split: 'half' },
+          { ingId: 'skyr', qty: 1, split: 'half' },
+          { ingId: 'coconut-milk-light', qty: 1, split: 'half' },
+          { ingId: 'butter', qty: 2, split: 'third' },
+          { ingId: 'cooked-rice', qty: 4.5, split: 'third' },
+          { ingId: 'mint-cilantro', qty: 1, split: 'half' }
+        ],
+        steps: [
+          'Start jasmine rice in the rice cooker.',
+          'Toss cubed chicken breast with garam masala, turmeric, smoked paprika, garlic, and ginger; sear in 1 tsp butter until browned.',
+          'Pour in passata and light coconut milk, simmer 12 min, then lower heat and swirl in skyr + remaining butter.',
+          'Plate rice 1/3 you / 2/3 him, split chicken curry 50/50, and top with fresh cilantro.'
+        ]
+      },
+      {
+        id: 'crv-shakshuka',
+        name: 'Spiced Feta Shakshuka & Sourdough Toast',
+        keywords: ['shakshuka', 'szakszuka', 'eggs', 'omelette', 'omlet', 'breakfast'],
+        cuisine: 'Global',
+        type: 'quick',
+        appliances: ['pan'],
+        timeMin: 15,
+        tagline: '6 eggs poached in garlicky spiced tomato-pepper sauce with melted light feta and crusty sourdough for dipping.',
+        items: [
+          { ingId: 'egg', qty: 6, split: 'half' },
+          { ingId: 'passata', qty: 1.5, split: 'half' },
+          { ingId: 'bell-pepper', qty: 2, split: 'half' },
+          { ingId: 'feta', qty: 2, split: 'half' },
+          { ingId: 'sourdough', qty: 4, split: 'third' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' },
+          { ingId: 'olive-oil', qty: 1.5, split: 'third' }
+        ],
+        steps: [
+          'Sauté diced onion and bell pepper in olive oil with cumin, smoked paprika, and garlic for 5 min.',
+          'Pour in passata and simmer 5 min. Make 6 wells, crack in the eggs, crumble light feta over top, cover, and cook 5–6 min until whites set.',
+          'Serve 3 eggs + half the skillet each, with toasted sourdough (1–2 slices for you, 2–3 for him).'
+        ]
+      },
+      {
+        id: 'crv-golabki',
+        name: 'Polish High-Protein Stuffed Cabbage (Gołąbki z Indyka)',
+        keywords: ['gołąbki', 'golabki', 'stuffed cabbage', 'polish', 'kapusta'],
+        cuisine: 'Polish',
+        type: 'main',
+        appliances: ['pan', 'oven'],
+        timeMin: 55,
+        tagline: 'Classic Polish cabbage rolls stuffed with lean ground turkey & rice, braised in rich herbed tomato sauce — zero pork.',
+        items: [
+          { ingId: 'ground-turkey', qty: 2, split: 'half' },
+          { ingId: 'cabbage', qty: 3, split: 'half' },
+          { ingId: 'cooked-rice', qty: 2.5, split: 'third' },
+          { ingId: 'passata', qty: 2, split: 'half' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' },
+          { ingId: 'potatoes', qty: 4, split: 'third' }
+        ],
+        steps: [
+          'Mix lean ground turkey with cooked rice, sautéed onion, marjoram, salt, and pepper.',
+          'Soften cabbage leaves in boiling water 3 min, wrap turkey filling into tidy rolls, and pack into a pot or oven dish.',
+          'Cover with passata + 1/2 mug broth and simmer covered (or bake at 185°C) for 40 min.',
+          'Split rolls 50/50 and serve boiled potatoes 1/3 for you, 2/3 for him.'
+        ]
+      },
+      {
+        id: 'crv-placki-salmon',
+        name: 'Crispy Polish Potato Pancakes with Smoked Salmon & Skyr',
+        keywords: ['placki', 'placki ziemniaczane', 'potato pancakes'],
+        cuisine: 'Polish',
+        type: 'main',
+        appliances: ['pan', 'airfryer'],
+        timeMin: 25,
+        tagline: 'Crisp pan-griddled placki ziemniaczane upgraded with a thick skyr-chive cream and cold-smoked salmon.',
+        items: [
+          { ingId: 'potatoes', qty: 5, split: 'third' },
+          { ingId: 'smoked-salmon', qty: 2, split: 'half' },
+          { ingId: 'skyr', qty: 2, split: 'half' },
+          { ingId: 'egg', qty: 2, split: 'half' },
+          { ingId: 'oats', qty: 3, split: 'third' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' },
+          { ingId: 'olive-oil', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Grate potatoes and onion, squeeze out excess liquid well, and mix with 2 eggs, 3 tbsp flour/oats, salt, and pepper.',
+          'Cook thin golden pancakes on a lightly oiled non-stick pan (or air fry on parchment at 200°C for 14 min).',
+          'Plate pancakes 1/3 for you and 2/3 for him, and top 50/50 with chive-lemon skyr and smoked salmon.'
+        ]
+      },
+      {
+        id: 'crv-nalesniki',
+        name: 'High-Protein Polish Twaróg Crepes (Naleśniki z Twarogiem)',
+        keywords: ['naleśniki', 'nalesniki', 'crepes', 'pancakes', 'placuszki', 'sweet'],
+        cuisine: 'Polish',
+        type: 'quick',
+        appliances: ['pan'],
+        timeMin: 18,
+        tagline: 'Light protein crepes filled with whipped Polish twaróg, vanilla skyr, fresh berries, and a touch of honey.',
+        items: [
+          { ingId: 'twarog', qty: 2, split: 'half' },
+          { ingId: 'skyr', qty: 1.5, split: 'half' },
+          { ingId: 'egg', qty: 3, split: 'half' },
+          { ingId: 'oats', qty: 6, split: 'third' },
+          { ingId: 'berries', qty: 2, split: 'half' },
+          { ingId: 'honey', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Whisk 3 eggs, 6 tbsp oat/wheat flour, a splash of sparkling water/milk, and vanilla into thin crepe batter; cook 6 crepes in a non-stick pan.',
+          'Mash twaróg with vanilla skyr and cinnamon until creamy.',
+          'Fill 2 crepes for you (with extra twaróg & berries on the side) and 4 crepes for him, drizzled with honey.'
+        ]
+      },
+      {
+        id: 'crv-sandwiches',
+        name: 'Loaded High-Protein Turkey, Egg & Mozzarella Sandwiches',
+        keywords: ['sandwich', 'sandwiches', 'kanapki', 'kanapka', 'toast', 'toastie', 'melt', 'melts', 'tartine', 'sub', 'panini', 'bułka'],
+        cuisine: 'Polish',
+        type: 'quick',
+        appliances: ['airfryer', 'pan'],
+        timeMin: 10,
+        tagline: 'Crisp rye sourdough stacked with roasted turkey breast, boiled eggs, light mozzarella, pickles & fresh veggies.',
+        items: [
+          { ingId: 'rye-bread', qty: 6, split: 'third' },
+          { ingId: 'turkey-slices', qty: 8, split: 'half' },
+          { ingId: 'egg', qty: 4, split: 'half' },
+          { ingId: 'mozzarella-light', qty: 1, split: 'half' },
+          { ingId: 'butter', qty: 2, split: 'third' },
+          { ingId: 'tomato', qty: 2, split: 'half' },
+          { ingId: 'cucumber', qty: 1, split: 'half' },
+          { ingId: 'pickles', qty: 3, split: 'half' }
+        ],
+        steps: [
+          'Boil eggs (7–8 min) and toast rye sourdough slices in the air fryer or dry pan for 3 min.',
+          'Spread light butter or mustard, layer sliced turkey breast, sliced mozzarella, eggs, tomatoes, cucumber, and pickles.',
+          'Plate 2 loaded open sandwiches (+ extra veggies) for you, 4 slices for him.'
+        ]
+      },
+      {
+        id: 'crv-cottage-bowl',
+        name: 'Polish Serek Wiejski, Boiled Eggs & Rye Power Plate',
+        keywords: ['cottage', 'cottage cheese', 'serek wiejski', 'twarożek', 'twaróg'],
+        cuisine: 'Polish',
+        type: 'quick',
+        appliances: ['pan'],
+        timeMin: 8,
+        tagline: 'Zero-scale Polish staple: 1 whole tub cottage cheese & 2 eggs each with crunchy radishes, chives, and rye bread.',
+        items: [
+          { ingId: 'cottage-cheese', qty: 2, split: 'half' },
+          { ingId: 'egg', qty: 4, split: 'half' },
+          { ingId: 'rye-bread', qty: 5, split: 'third' },
+          { ingId: 'radish', qty: 2, split: 'half' },
+          { ingId: 'cucumber', qty: 1, split: 'half' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' }
+        ],
+        steps: [
+          'Boil 4 eggs for 7–8 min and peel.',
+          'Spoon 1 whole 200g tub of serek wiejski into each bowl, stir in chopped radish, cucumber, chives, salt & pepper.',
+          'Top with 2 halved eggs each and serve with rye sourdough (1–2 slices for you, 3–4 for him).'
+        ]
+      },
+      {
+        id: 'crv-steak-plate',
+        name: 'Garlic-Butter Seared Steak & Crispy Potato Plate',
+        keywords: ['steak', 'stek', 'beef steak', 'wołowina'],
+        cuisine: 'Global',
+        type: 'quick',
+        appliances: ['pan', 'airfryer'],
+        timeMin: 15,
+        tagline: 'Juicy seared sirloin/rump steaks with air-fried potato wedges, peppery arugula, and shaved parmesan.',
+        items: [
+          { ingId: 'beef-steak', qty: 2, split: 'half' },
+          { ingId: 'potatoes', qty: 4, split: 'third' },
+          { ingId: 'butter', qty: 2, split: 'third' },
+          { ingId: 'greens', qty: 2, split: 'half' },
+          { ingId: 'tomato', qty: 2, split: 'half' },
+          { ingId: 'parmesan', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Cut potatoes into thin wedges and air fry at 200°C for 14 min until crispy.',
+          'Sear seasoned steaks in a hot pan 3 min per side, basting with garlic & butter in the last minute; rest 4 min.',
+          'Serve 1 steak each with wedges split 1/3 you / 2/3 him and big arugula-tomato salad.'
+        ]
+      },
+      {
+        id: 'crv-karkowka-bowl',
+        name: 'Air Fryer Glazed Pork Neck (Karkówka) & Jasmine Rice',
+        keywords: ['karkówka', 'karkowka', 'pork neck', 'pork'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['airfryer', 'ricecooker'],
+        timeMin: 28,
+        tagline: 'Caramelized air-fried pork neck bites glazed in soy, garlic & honey with jasmine rice and broccoli.',
+        items: [
+          { ingId: 'pork-neck', qty: 3.5, split: 'half' },
+          { ingId: 'cooked-rice', qty: 4.5, split: 'third' },
+          { ingId: 'broccoli', qty: 2, split: 'half' },
+          { ingId: 'cucumber', qty: 2, split: 'half' },
+          { ingId: 'soy-sauce', qty: 2, split: 'half' },
+          { ingId: 'honey', qty: 2, split: 'third' }
+        ],
+        steps: [
+          'Cook rice in the rice cooker. Cube pork neck and toss with soy sauce, garlic, ginger, honey, and black pepper.',
+          'Air fry pork neck at 195°C for 16–18 min (add broccoli florets for final 5 min) so excess fat drips right off.',
+          'Split karkówka 50/50, rice 1/3 you / 2/3 him, and pile cucumber & broccoli on your bowl.'
+        ]
       }
+    ];
+
+    const CRAVING_PRESETS = [
+      { key: 'springrolls', label: 'Spring Rolls', prompt: 'I want springrolls', starters: ['rice-paper', 'spring-roll-pastry', 'shrimp', 'chicken-breast', 'ground-turkey', 'rice-noodles', 'cucumber', 'carrot', 'cabbage', 'mint-cilantro', 'peanut-butter', 'sweet-chili', 'soy-sauce', 'avocado', 'mango'] },
+      { key: 'sandwich', label: 'Sandwiches', prompt: 'I want sandwiches', starters: ['sourdough', 'rye-bread', 'graham-roll', 'turkey-slices', 'roast-beef', 'smoked-salmon', 'cottage-cheese', 'egg', 'mozzarella-light', 'yellow-cheese', 'cream-cheese', 'butter', 'skyr', 'tomato', 'cucumber', 'pickles', 'greens', 'avocado'] },
+      { key: 'padthai', label: 'Pad Thai', prompt: 'I want pad thai', starters: ['rice-noodles', 'chicken-breast', 'shrimp', 'egg', 'tofu', 'bell-pepper', 'cabbage', 'soy-sauce', 'peanut-butter', 'nuts', 'honey'] },
+      { key: 'ramen', label: 'Ramen', prompt: 'I want ramen', starters: ['ramen-noodles', 'chicken-breast', 'beef-steak', 'egg', 'mushrooms', 'greens', 'kimchi', 'soy-sauce', 'onion-chives'] },
+      { key: 'pizza', label: 'High-Protein Pizza', prompt: 'I want pizza', starters: ['pizza-base', 'tortilla', 'passata', 'mozzarella-light', 'chicken-breast', 'roast-beef', 'turkey-slices', 'mushrooms', 'bell-pepper', 'greens', 'parmesan'] },
+      { key: 'carbonara', label: 'Carbonara', prompt: 'I want carbonara', starters: ['dry-pasta', 'turkey-slices', 'chicken-breast', 'egg', 'parmesan', 'greens', 'mushrooms'] },
+      { key: 'cottage', label: 'Cottage Cheese Bowl', prompt: 'I want cottage cheese', starters: ['cottage-cheese', 'cottage-light', 'twarog', 'skyr', 'egg', 'rye-bread', 'radish', 'cucumber', 'onion-chives', 'tomato', 'berries', 'banana', 'granola', 'peanut-butter', 'honey'] },
+      { key: 'steak', label: 'Steak', prompt: 'I want steak', starters: ['beef-steak', 'potatoes', 'sourdough', 'cooked-rice', 'butter', 'olive-oil', 'greens', 'tomato', 'pickles', 'kimchi', 'parmesan', 'broccoli'] }
     ];
 
     function cleanCravingTitle(raw) {
       const cleaned = String(raw || '').trim()
-        .replace(/^(i\s+would\s+like(\s+to\s+(eat|have|make))?|i['’]?d\s+like(\s+to\s+(eat|have|make))?|i\s+want(\s+to\s+(eat|have|make))?|i\s+am\s+craving|i['’]?m\s+craving|craving|make\s+me|let['’]?s\s+(have|make|eat)|chc[eę]\s*(zje[sś][cć]|zrobi[cć])?|mam\s+ochot[eę]\s+na)\s+/i, '')
+        .replace(/^(i\s+would\s+like(\s+to\s+(eat|have|make))?|i['’]?d\s+like(\s+to\s+(eat|have|make))?|i\s+want(\s+to\s+(eat|have|make))?|i\s+am\s+craving|i['’]?m\s+craving|craving|make\s+me|let['’]?s\s+(have|make|eat)|find\s+(me\s+)?(a\s+)?recipe\s+for|chc[eę]\s*(zje[sś][cć]|zrobi[cć])?|mam\s+ochot[eę]\s+na)\s+/i, '')
         .replace(/^(some|a|an|the)\s+/i, '')
         .replace(/[.!?]+$/, '')
         .trim();
@@ -1490,26 +1970,52 @@
 
     function detectCravingPreset(promptText) {
       const q = String(promptText || '').toLowerCase();
-      for (const preset of CRAVING_PRESETS) {
-        if (preset.keywords.some(k => q.includes(k))) return preset;
-      }
-      return CRAVING_PRESETS[0]; // default friendly sandwich/everyday starters
+      if (/spring\s*roll|sajgonk|summer\s*roll|rice\s*paper/.test(q)) return CRAVING_PRESETS[0];
+      if (/sandwich|kanapk|toast|melt|tartine|bułk/.test(q)) return CRAVING_PRESETS[1];
+      if (/pad\s*thai|noodle|stir\s*fry/.test(q)) return CRAVING_PRESETS[2];
+      if (/ramen|pho|soup|udon/.test(q)) return CRAVING_PRESETS[3];
+      if (/pizza|pinsa/.test(q)) return CRAVING_PRESETS[4];
+      if (/carbonara|pasta|lasagn|makaron|risotto/.test(q)) return CRAVING_PRESETS[5];
+      if (/cottage|serek|twaróg|twarożek|skyr|naleśnik/.test(q)) return CRAVING_PRESETS[6];
+      if (/steak|stek|beef/.test(q)) return CRAVING_PRESETS[7];
+      return CRAVING_PRESETS[0];
+    }
+
+    function findCravingCatalogMatches(rawQuery) {
+      const q = cleanCravingTitle(rawQuery).toLowerCase();
+      if (!q) return [];
+      const compact = q.replace(/\s+/g, '');
+      const tokens = q.split(/\s+/).filter(w => w.length >= 3);
+      return CRAVING_RECIPES
+        .filter(r => state.profile.allowPorkNeck || !r.items.some(i => i.ingId === 'pork-neck'))
+        .map(r => {
+          let score = 0;
+          const nameLow = r.name.toLowerCase();
+          for (const kw of r.keywords) {
+            const kwCompact = kw.replace(/\s+/g, '');
+            if (q === kw || compact === kwCompact) score += 40;
+            else if (q.includes(kw) || kw.includes(q) || compact.includes(kwCompact)) score += 25;
+          }
+          if (nameLow.includes(q)) score += 20;
+          if (tokens.some(t => nameLow.includes(t) || r.keywords.some(k => k.includes(t)))) score += 10;
+          return { r, score };
+        })
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(x => x.r);
     }
 
     function findMatchingRecipesForCraving(promptText) {
       const q = cleanCravingTitle(promptText).toLowerCase();
       if (!q) return [];
-      const preset = CRAVING_PRESETS.find(p => p.keywords.some(k => q.includes(k)));
       const tokens = q.split(/\s+/).filter(w => w.length >= 3);
       return getAllRecipes()
         .filter(r => state.profile.allowPorkNeck || !r.hasPorkNeck)
         .map(r => {
           const titleLow = `${r.name} ${r.tagline}`.toLowerCase();
-          const ingLow = r.ingredients.map(i => i.item).join(' ').toLowerCase();
           let score = 0;
-          if (tokens.some(t => titleLow.includes(t))) score += 10;
-          if (preset && preset.keywords.some(k => titleLow.includes(k))) score += 8;
-          if (tokens.some(t => ingLow.includes(t))) score += 3;
+          if (titleLow.includes(q)) score += 15;
+          if (tokens.some(t => titleLow.includes(t))) score += 8;
           return { r, score };
         })
         .filter(x => x.score > 0)
@@ -1521,9 +2027,8 @@
     function findIngredientMatches(query) {
       const q = String(query || '').toLowerCase().trim();
       if (!q) return [];
-      // Strip leading qty/units for autocomplete matching
       const stripped = q
-        .replace(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(g|gr|grams|ml|slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?)?\s*(of\s+)?/i, '')
+        .replace(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(g|gr|grams|ml|slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?|sheets?|nests?)?\s*(of\s+)?/i, '')
         .trim();
       const needle = stripped || q;
       const scored = INGREDIENTS_DB.map(ing => {
@@ -1566,19 +2071,16 @@
         let isGrams = false;
         let rest = part;
 
-        // Check for gram/ml quantity e.g. "150g chicken breast" or "30 g cheese"
         const gramMatch = part.match(/^(\d+(?:[.,]\d+)?)\s*(g|gr|grams|ml)\b\s*(?:of\s+)?(.+)$/i);
         if (gramMatch) {
           qty = parseFractionOrNumber(gramMatch[1]);
           isGrams = true;
           rest = gramMatch[3].trim();
         } else {
-          // Check for natural unit quantity e.g. "2 slices rye bread", "1/2 avocado", "3 eggs"
-          const numMatch = part.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:x\s*)?(?:(slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?|medium|large|small)\b\s*)?(?:of\s+)?(.+)$/i);
+          const numMatch = part.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:x\s*)?(?:(slices?|kromk[ai]|tbsp|tsp|łyżk[ai]|łyżeczk[ai]|tubs?|packs?|cups?|mugs?|pieces?|rolls?|bułk[ai]|wraps?|pitas?|cans?|fillets?|steaks?|blocks?|balls?|handfuls?|sheets?|nests?|medium|large|small)\b\s*)?(?:of\s+)?(.+)$/i);
           if (numMatch) {
             qty = parseFractionOrNumber(numMatch[1]);
             rest = numMatch[3].trim();
-            // Adjust if user wrote tbsp vs tsp for butter/oil/honey/etc.
             const unitWord = (numMatch[2] || '').toLowerCase();
             if (unitWord === 'tbsp' || unitWord.startsWith('łyżk')) {
               const candidates = findIngredientMatches(rest);
@@ -1602,6 +2104,108 @@
         }
       }
       return { matched, unmatched };
+    }
+
+    // Online Recipe Search via public TheMealDB API (with automatic pork-safe swap!)
+    const FORBIDDEN_PORK_RE = /\b(bacon|ham|prosciutto|pancetta|guanciale|pork\s*loin|pork\s*chop|pork\s*tenderloin|pork\s*belly|pork\s*mince|ground\s*pork|sausage|chorizo|salami|pepperoni|lard|gammon)\b/i;
+    const SPICE_RE = /\b(salt|pepper|paprika|cumin|oregano|thyme|cinnamon|turmeric|curry\s*powder|garam|ginger|garlic|bay\s*leaf|chili|chilli|vinegar|lemon|lime|water|broth|stock|baking|yeast|vanilla|coriander|parsley|basil|mint|dill|rosemary|marjoram|nutmeg|clove|cardamom|star\s*anise)\b/i;
+
+    async function searchOnlineRecipe(rawQuery) {
+      const cleaned = cleanCravingTitle(rawQuery);
+      if (!cleaned) return null;
+      const queriesToTry = [cleaned];
+      // Also try spaced form for e.g. "springrolls" -> "spring roll"
+      if (cleaned.toLowerCase().includes('springroll')) queriesToTry.push('spring roll');
+      const firstWord = cleaned.split(/\s+/)[0];
+      if (firstWord && firstWord.length >= 4 && firstWord !== cleaned) queriesToTry.push(firstWord);
+
+      for (const q of queriesToTry) {
+        try {
+          const resp = await fetch(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(q)}`);
+          if (!resp.ok) continue;
+          const data = await resp.json();
+          if (data && Array.isArray(data.meals) && data.meals.length > 0) {
+            return data.meals.slice(0, 3).map(convertMealDbToCravingRecipe);
+          }
+        } catch {}
+      }
+      return null;
+    }
+
+    function convertMealDbToCravingRecipe(meal) {
+      const items = [];
+      let swappedPorkNotes = [];
+
+      for (let i = 1; i <= 20; i++) {
+        const rawIng = (meal[`strIngredient${i}`] || '').trim();
+        const rawMeasure = (meal[`strMeasure${i}`] || '').trim();
+        if (!rawIng) continue;
+
+        let workingIng = rawIng;
+        let porkSwapped = false;
+        if (FORBIDDEN_PORK_RE.test(workingIng) || (/\bpork\b/i.test(workingIng) && !/neck/i.test(workingIng))) {
+          porkSwapped = true;
+          swappedPorkNotes.push(rawIng);
+          workingIng = /bacon|ham|prosciutto|pancetta|salami|chorizo/i.test(workingIng)
+            ? 'turkey breast'
+            : /mince|ground|sausage/i.test(workingIng)
+              ? 'ground turkey'
+              : (state.profile.allowPorkNeck ? 'pork neck' : 'chicken breast');
+        }
+
+        const hits = findIngredientMatches(workingIng);
+        if (hits.length > 0) {
+          const ing = hits[0];
+          // Estimate reasonable quantity for 2 people from measure text
+          let qty = 1;
+          const gm = rawMeasure.match(/(\d+(?:\.\d+)?)\s*(g|gr|ml)\b/i);
+          if (gm && ing.gramsPerUnit) {
+            qty = Math.max(0.5, Math.min(8, Math.round((Number(gm[1]) / ing.gramsPerUnit) * 2) / 2));
+          } else {
+            const nm = rawMeasure.match(/^(\d+\/\d+|\d+(?:\.\d+)?)/);
+            if (nm) qty = Math.max(0.5, Math.min(6, parseFractionOrNumber(nm[1])));
+          }
+          // Merge duplicates
+          const dup = items.find(x => x.ingId === ing.id);
+          if (dup) dup.qty = Math.round((dup.qty + qty) * 2) / 2;
+          else items.push({ ingId: ing.id, qty, split: ing.defaultSplit || 'half', note: porkSwapped ? `Swapped from ${rawIng}` : '' });
+        } else if (!SPICE_RE.test(rawIng)) {
+          // Non-spice specialty item not in DB — estimate modest pantry macros so user can edit or swap it!
+          items.push({
+            custom: true,
+            name: `${rawIng}${rawMeasure ? ' (' + rawMeasure + ')' : ''}`,
+            unitLabel: rawMeasure || '1 portion',
+            qty: 1,
+            kcal: 60, p: 2, c: 8, f: 2,
+            cat: 'veg',
+            aisle: 'Pantry & Staples',
+            split: 'half'
+          });
+        }
+      }
+
+      const steps = String(meal.strInstructions || '')
+        .split(/\r?\n+/)
+        .map(s => s.replace(/^STEP\s*\d+[:.]?\s*/i, '').trim())
+        .filter(s => s.length > 8)
+        .slice(0, 7);
+
+      return {
+        id: 'web_' + meal.idMeal,
+        name: meal.strMeal + (swappedPorkNotes.length ? ' (Pork-Free Adaptation)' : ''),
+        cuisine: /italian/i.test(meal.strArea) ? 'Italian'
+          : /polish/i.test(meal.strArea) ? 'Polish'
+          : /chinese|japanese|thai|vietnamese|korean|indian|malaysian|filipino/i.test(meal.strArea) ? 'Asian'
+          : 'Global',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 30,
+        source: 'Online Recipe Finder',
+        porkSwapNotice: swappedPorkNotes.length ? `Auto-swapped ${swappedPorkNotes.join(', ')} to pork-free high-protein alternatives.` : '',
+        tagline: `${meal.strArea || 'Global'} ${meal.strCategory || 'dish'} — edit, swap, or add any ingredient below to recount macros.`,
+        items,
+        steps: steps.length ? steps : ['Prepare and cook the ingredients above, then plate using your visual split.']
+      };
     }
 
     // =========================================================================
@@ -1646,7 +2250,12 @@
         ingredientInput: '',
         showCustomForm: false,
         customDraft: { name: '', qtyLabel: '1 serving', kcal: '', p: '', c: '', f: '' },
-        items: [] // { uid, ingId?, name, unitLabel, qty, kcalPerUnit, pPerUnit, cPerUnit, fPerUnit, aisle, split: 'half'|'third'|'you'|'him' }
+        activeRecipeMeta: null, // { name, cuisine, appliances, timeMin, steps, source, porkSwapNotice }
+        cravingMatches: [], // matched recipes from CRAVING_RECIPES or online search
+        searchingOnline: false,
+        swappingUid: null, // uid of ingredient currently open for ⇄ Swap
+        swapSearch: '',
+        items: [] // { uid, ingId?, cat, name, unitLabel, qty, kcalPerUnit, pPerUnit, cPerUnit, fPerUnit, aisle, split: 'half'|'third'|'you'|'him' }
       },
       favorites: ['pl-karkowka-oven', 'as-karkowka-airfryer', 'it-airfryer-chicken-parm', 'qk-polish-twarozek', 'qk-pan-steak-arugula'],
       checkedShopping: {},
@@ -2105,10 +2714,13 @@
         }`;
       });
 
+      const plannedDays = state.week.filter(d => d.pickedMain || d.pickedQuick).length;
+      const myWeekBadge = document.getElementById('myweek-count-badge');
+      if (myWeekBadge) myWeekBadge.textContent = `(${plannedDays}/7)`;
       document.getElementById('recipe-count-badge').textContent = `(${getAllRecipes().length})`;
       const shop = buildShoppingList();
       document.getElementById('shopping-count-badge').textContent = shop.totalCount ? `(${shop.totalCount})` : '';
-      document.getElementById('planner-quick-actions').style.display = state.activeTab === 'planner' ? 'flex' : 'none';
+      document.getElementById('planner-quick-actions').style.display = (state.activeTab === 'planner' || state.activeTab === 'myweek') ? 'flex' : 'none';
     }
 
     // ---------- TAB 1: WEEKLY PLANNER ----------
@@ -2286,20 +2898,19 @@
           <!-- Craving Quick-Launch Bar -->
           <div class="p-3.5 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center gap-2.5">
             <div class="flex-1 flex items-center gap-2 min-w-0">
-              <input id="quick-craving-input" type="text" placeholder='Craving something specific? Try "I want sandwiches", "cottage cheese", "steak"...' class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+              <input id="quick-craving-input" type="text" placeholder='Craving something specific? Try "I want springrolls", "pad thai", "sandwiches", "carbonara"...' class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
               <button id="btn-launch-craving" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium whitespace-nowrap hover:opacity-90 cursor-pointer shrink-0">
-                Build &amp; Count Macros
+                Find Recipe
               </button>
             </div>
           </div>
 
-          <!-- Day Strip + View Toggle -->
+          <!-- Day Strip + Shortcut to My Weekly Meals -->
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">${dayPills}</div>
-            <div class="inline-flex rounded-lg bg-[var(--secondary)] p-0.5 text-xs shrink-0">
-              <button data-planner-view="day" class="px-3 py-1.5 rounded-md bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm cursor-pointer">Daily Choices</button>
-              <button data-planner-view="week" class="px-3 py-1.5 rounded-md text-[var(--muted-foreground)] cursor-pointer">7-Day Overview</button>
-            </div>
+            <button data-goto="myweek" class="px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
+              See All Chosen Weekly Meals →
+            </button>
           </div>
 
           <!-- Selected Day Dual Macro Summary -->
@@ -2385,22 +2996,315 @@
       `;
     }
 
-    // ---------- TAB 1B: CRAVING & CUSTOM MEAL MACRO BUILDER ----------
-    function launchCravingBuilder(rawPrompt) {
-      const prompt = String(rawPrompt || '').trim();
-      const title = cleanCravingTitle(prompt);
-      const preset = detectCravingPreset(prompt);
-      state.builder.prompt = prompt;
-      if (title) state.builder.mealName = title;
-      state.builder.mealType = preset.defaultType || 'quick';
-      state.builder.assignDay = state.selectedDay;
+    // ---------- TAB 1A: MY WEEKLY MEALS (ALL CHOSEN MEALS IN ONE PLACE) ----------
+    function renderMyWeek(targets) {
+      let totalYouKcal = 0, totalYouProt = 0, totalHimKcal = 0, totalHimProt = 0, fullDays = 0;
+
+      const dayRows = state.week.map((wd, i) => {
+        const m = wd.pickedMain ? RECIPE_MAP[wd.pickedMain] : null;
+        const q = wd.pickedQuick ? RECIPE_MAP[wd.pickedQuick] : null;
+        const yK = (m?.you.kcal || 0) + (q?.you.kcal || 0);
+        const yP = (m?.you.protein || 0) + (q?.you.protein || 0);
+        const hK = (m?.him.kcal || 0) + (q?.him.kcal || 0);
+        const hP = (m?.him.protein || 0) + (q?.him.protein || 0);
+
+        if (m || q) {
+          totalYouKcal += yK;
+          totalYouProt += yP;
+          totalHimKcal += hK;
+          totalHimProt += hP;
+          fullDays++;
+        }
+
+        const slotCard = (recipe, slotLabel, slotKey, isLeftover) => {
+          if (!recipe) {
+            return `
+              <div class="p-3 rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] flex items-center justify-between gap-2 text-xs">
+                <span class="text-[var(--muted-foreground)]">${slotLabel}: Not chosen yet</span>
+                <button data-day="${i}" class="px-2.5 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] font-medium cursor-pointer">Pick</button>
+              </div>
+            `;
+          }
+          const apps = (recipe.appliances || ['pan']).map(a => APPLIANCES[a]?.short || a).join(' + ');
+          return `
+            <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-col justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-2 py-0.5 rounded-md font-medium ${slotKey === 'main' ? 'tint-primary text-[var(--primary)]' : 'tint-success text-[var(--success)]'}">${slotLabel}</span>
+                    ${isLeftover ? `<span class="px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-medium">Leftovers</span>` : ''}
+                    ${recipe.isCustom ? `<span class="px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-medium">Custom</span>` : `<span class="px-2 py-0.5 rounded-md ${cuisineBadgeClass(recipe.cuisine)}">${recipe.cuisine}</span>`}
+                  </div>
+                  <span class="text-[var(--muted-foreground)]">${apps} • ${recipe.timeMin}m</span>
+                </div>
+                <button data-open-recipe="${recipe.id}" class="text-left text-sm font-semibold leading-snug hover:text-[var(--link)] cursor-pointer">
+                  ${escapeHtml(recipe.name)}
+                </button>
+                <div class="text-xs font-mono tabular-nums text-[var(--muted-foreground)]">
+                  You: <strong class="text-[var(--foreground)]">${recipe.you.protein}g P</strong> • ${recipe.you.kcal} kcal
+                  <span class="mx-1.5 opacity-40">|</span>
+                  Him: ${recipe.him.protein}g P • ${recipe.him.kcal} kcal
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--card-border)] text-xs">
+                <button data-open-recipe="${recipe.id}" class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-medium cursor-pointer">Recipe &amp; Split</button>
+                <button data-customize-recipe="${recipe.id}" data-customize-day="${i}" class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⇄ Swap Ingredients</button>
+                <button data-day="${i}" class="px-2.5 py-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer ml-auto">Change</button>
+              </div>
+            </div>
+          `;
+        };
+
+        return `
+          <article class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--card-border)]">
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm sm:text-base font-semibold">${DAY_NAMES[i]}</h3>
+                ${m && q
+                  ? `<span class="text-xs px-2 py-0.5 rounded-full tint-success text-[var(--success)] font-medium">2/2 Ready</span>`
+                  : `<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--muted-foreground)]">${(m ? 1 : 0) + (q ? 1 : 0)}/2 Chosen</span>`
+                }
+              </div>
+              <div class="flex flex-wrap items-center gap-3 text-xs font-mono tabular-nums">
+                <span>You: <strong class="text-[var(--success)]">${yP}g P</strong> • <strong>${yK}</strong>/${targets.you.kcal} kcal</span>
+                <span class="text-[var(--muted-foreground)]">Him: ${hP}g P • ${hK}/${targets.him.kcal} kcal</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              ${slotCard(m, 'Main Meal', 'main', wd.isLeftoverMain)}
+              ${slotCard(q, 'Quick Meal', 'quick', false)}
+            </div>
+          </article>
+        `;
+      }).join('');
+
+      const avgYouKcal = fullDays ? Math.round(totalYouKcal / fullDays) : 0;
+      const avgYouProt = fullDays ? Math.round(totalYouProt / fullDays) : 0;
+      const avgHimKcal = fullDays ? Math.round(totalHimKcal / fullDays) : 0;
+      const avgHimProt = fullDays ? Math.round(totalHimProt / fullDays) : 0;
+
+      return `
+        <div class="space-y-4">
+          <!-- Weekly Chosen Meals Summary Bar -->
+          <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 class="text-base sm:text-lg font-semibold">Your Chosen Weekly Meals (Mon–Sun)</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">
+                  Every Main &amp; Quick meal you picked for this week in one place. Tap any meal to cook, swap ingredients, or change it.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button id="btn-copy-week-menu" class="px-3 py-2 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                  Copy Week Menu
+                </button>
+                <button data-goto="shopping" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+                  Open Shopping List →
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">Days Planned</div>
+                <div class="text-base font-semibold font-mono mt-0.5">${fullDays} / 7 days</div>
+              </div>
+              <div class="p-3 rounded-lg tint-primary border border-primary-soft">
+                <div class="text-[var(--muted-foreground)]">Your Daily Average</div>
+                <div class="text-base font-semibold font-mono mt-0.5">${avgYouProt}g P <span class="text-xs font-normal text-[var(--muted-foreground)]">• ${avgYouKcal} / ${targets.you.kcal} kcal</span></div>
+              </div>
+              <div class="p-3 rounded-lg bg-[var(--content)] border border-[var(--card-border)]">
+                <div class="text-[var(--muted-foreground)]">His Daily Average</div>
+                <div class="text-base font-semibold font-mono mt-0.5">${avgHimProt}g P <span class="text-xs font-normal text-[var(--muted-foreground)]">• ${avgHimKcal} / ${targets.him.kcal} kcal</span></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- All 7 Days Listed Cleanly -->
+          <div class="space-y-3">
+            ${dayRows}
+          </div>
+        </div>
+      `;
+    }
+
+    // ---------- TAB 1B: CRAVING RECIPE FINDER & INGREDIENT SWAP MACRO COUNTER ----------
+    function makeBuilderItemFromIng(ing, qty = 1, splitOverride = null, note = '') {
+      return {
+        uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        ingId: ing.id,
+        cat: ing.cat || 'veg',
+        name: ing.name,
+        unitLabel: ing.unitLabel,
+        qty: Math.round(qty * 100) / 100,
+        kcalPerUnit: ing.kcal,
+        pPerUnit: ing.p,
+        cPerUnit: ing.c,
+        fPerUnit: ing.f,
+        aisle: ing.aisle,
+        split: state.builder.mode === 'solo' ? 'you' : (splitOverride || ing.defaultSplit || 'half'),
+        note
+      };
+    }
+
+    function loadCravingRecipeIntoBuilder(crv) {
+      if (!crv) return;
+      const b = state.builder;
+      b.mealName = crv.name;
+      b.mealType = crv.type === 'main' ? 'main' : 'quick';
+      b.swappingUid = null;
+      b.swapSearch = '';
+      b.activeRecipeMeta = {
+        id: crv.id,
+        name: crv.name,
+        cuisine: crv.cuisine || 'Global',
+        appliances: crv.appliances || ['pan'],
+        timeMin: crv.timeMin || 20,
+        tagline: crv.tagline || '',
+        steps: crv.steps || [],
+        source: crv.source || 'PlateSplit Recipe Finder',
+        porkSwapNotice: crv.porkSwapNotice || ''
+      };
+      b.items = (crv.items || []).map(entry => {
+        if (entry.custom) {
+          return {
+            uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            ingId: null,
+            cat: entry.cat || 'veg',
+            name: entry.name,
+            unitLabel: entry.unitLabel || '1 portion',
+            qty: entry.qty || 1,
+            kcalPerUnit: entry.kcal || 60,
+            pPerUnit: entry.p || 2,
+            cPerUnit: entry.c || 8,
+            fPerUnit: entry.f || 2,
+            aisle: entry.aisle || 'Pantry & Staples',
+            split: b.mode === 'solo' ? 'you' : (entry.split || 'half'),
+            note: entry.note || ''
+          };
+        }
+        const ing = ING_MAP[entry.ingId];
+        if (!ing) return null;
+        return makeBuilderItemFromIng(ing, entry.qty || 1, entry.split, entry.note || '');
+      }).filter(Boolean);
+      saveState();
+      render();
+    }
+
+    function loadExistingRecipeIntoBuilder(recipeId, dayIdx = null) {
+      const r = RECIPE_MAP[recipeId];
+      if (!r) return;
+      const b = state.builder;
+      b.prompt = r.name;
+      b.mealName = r.name;
+      b.mealType = r.type === 'main' ? 'main' : 'quick';
+      if (dayIdx !== null && dayIdx !== undefined) b.assignDay = dayIdx;
+      else b.assignDay = state.selectedDay;
+      b.swappingUid = null;
+      b.swapSearch = '';
+      b.cravingMatches = [];
+      b.activeRecipeMeta = {
+        id: r.id,
+        name: r.name,
+        cuisine: r.cuisine || 'Global',
+        appliances: r.appliances || ['pan'],
+        timeMin: r.timeMin || 25,
+        tagline: r.tagline || '',
+        steps: r.steps || [],
+        source: 'Your Recipe Book',
+        porkSwapNotice: ''
+      };
+
+      // Parse existing recipe ingredients into editable/swappable items
+      const builtItems = [];
+      for (const ingRow of (r.ingredients || [])) {
+        if (/^pantry$/i.test(String(ingRow.qty || '').trim())) continue;
+        const hits = findIngredientMatches(ingRow.item);
+        if (hits.length > 0) {
+          const dbIng = hits[0];
+          // Estimate quantity from qty string like "1 pack (500g)" or "4 eggs" or "2 tubs (200g)"
+          let qty = 1;
+          const gm = String(ingRow.qty || '').match(/(\d+(?:\.\d+)?)\s*(g|ml)\b/i);
+          const countMatch = String(ingRow.qty || '').match(/^(\d+(?:\.\d+)?)/);
+          if (gm && dbIng.gramsPerUnit) {
+            const mult = (countMatch && Number(countMatch[1]) > 1 && /tubs|packs|fillets|steaks|cans|blocks|sachets/i.test(ingRow.qty))
+              ? Number(countMatch[1]) : 1;
+            const totalG = Number(gm[1]) * (String(ingRow.qty).includes('total') ? 1 : mult);
+            qty = Math.max(0.5, Math.round((totalG / dbIng.gramsPerUnit) * 2) / 2);
+          } else if (countMatch) {
+            qty = Math.max(0.5, Math.min(8, Number(countMatch[1])));
+          }
+          const dup = builtItems.find(x => x.ingId === dbIng.id);
+          if (dup) dup.qty = Math.round((dup.qty + qty) * 2) / 2;
+          else builtItems.push(makeBuilderItemFromIng(dbIng, qty));
+        }
+      }
+      b.items = builtItems;
       state.activeTab = 'builder';
       saveState();
       render();
-      setTimeout(() => {
-        const ingBox = document.getElementById('builder-ing-input');
-        if (ingBox) ingBox.focus();
-      }, 30);
+      showToast(`Loaded "${r.name}" — swap or add any ingredient to recount macros!`);
+    }
+
+    async function findAndLoadCravingRecipe(rawPrompt, forceOnline = false) {
+      const prompt = String(rawPrompt || state.builder.prompt || '').trim();
+      const cleaned = cleanCravingTitle(prompt);
+      const b = state.builder;
+      b.prompt = prompt;
+      b.assignDay = state.selectedDay;
+      b.swappingUid = null;
+      state.activeTab = 'builder';
+
+      if (!cleaned) {
+        saveState();
+        render();
+        return;
+      }
+
+      if (!forceOnline) {
+        // 1. Check curated Craving Recipe Catalog first (instant, high-protein, pork-safe!)
+        const catalogMatches = findCravingCatalogMatches(prompt);
+        if (catalogMatches.length > 0) {
+          b.cravingMatches = catalogMatches;
+          b.searchingOnline = false;
+          loadCravingRecipeIntoBuilder(catalogMatches[0]);
+          showToast(`Found recipe: ${catalogMatches[0].name}! Swap or add ingredients anytime.`);
+          return;
+        }
+
+        // 2. Check existing 36 built-in + custom recipes
+        const bookMatches = findMatchingRecipesForCraving(prompt);
+        if (bookMatches.length > 0) {
+          b.searchingOnline = false;
+          loadExistingRecipeIntoBuilder(bookMatches[0].id, state.selectedDay);
+          return;
+        }
+      }
+
+      // 3. Search live online via public TheMealDB API (auto-swaps forbidden pork!)
+      b.searchingOnline = true;
+      b.mealName = cleaned;
+      render();
+
+      const webResults = await searchOnlineRecipe(prompt);
+      b.searchingOnline = false;
+      if (webResults && webResults.length > 0) {
+        b.cravingMatches = webResults;
+        loadCravingRecipeIntoBuilder(webResults[0]);
+        showToast(`Found online recipe: ${webResults[0].name}!`);
+      } else {
+        b.cravingMatches = [];
+        b.activeRecipeMeta = null;
+        b.mealName = cleaned;
+        saveState();
+        render();
+        showToast(`No exact recipe found for "${cleaned}" — type or tap ingredients below to build it & count macros!`);
+      }
+    }
+
+    function launchCravingBuilder(rawPrompt) {
+      findAndLoadCravingRecipe(rawPrompt, false);
     }
 
     function addIngredientToBuilder(ing, qty = 1) {
@@ -2408,21 +3312,57 @@
       if (existing) {
         existing.qty = Math.round((existing.qty + qty) * 100) / 100;
       } else {
-        state.builder.items.push({
-          uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-          ingId: ing.id,
-          name: ing.name,
-          unitLabel: ing.unitLabel,
-          qty: Math.round(qty * 100) / 100,
-          kcalPerUnit: ing.kcal,
-          pPerUnit: ing.p,
-          cPerUnit: ing.c,
-          fPerUnit: ing.f,
-          aisle: ing.aisle,
-          split: state.builder.mode === 'solo' ? 'you' : (ing.defaultSplit || 'half')
-        });
+        state.builder.items.push(makeBuilderItemFromIng(ing, qty));
       }
       saveState();
+    }
+
+    function swapBuilderIngredient(uid, newIngId) {
+      const newIng = ING_MAP[newIngId];
+      const item = state.builder.items.find(i => i.uid === uid);
+      if (!item || !newIng) return;
+
+      // Scale smartly to approximate similar portion size (or default to 1 unit)
+      const oldGrams = (item.ingId && ING_MAP[item.ingId]?.gramsPerUnit) ? ING_MAP[item.ingId].gramsPerUnit * item.qty : null;
+      let nextQty = 1;
+      if (oldGrams && newIng.gramsPerUnit) {
+        nextQty = Math.max(0.5, Math.min(8, Math.round((oldGrams / newIng.gramsPerUnit) * 2) / 2));
+      }
+
+      const oldName = item.name.split('(')[0].trim();
+      item.ingId = newIng.id;
+      item.cat = newIng.cat || item.cat;
+      item.name = newIng.name;
+      item.unitLabel = newIng.unitLabel;
+      item.qty = nextQty;
+      item.kcalPerUnit = newIng.kcal;
+      item.pPerUnit = newIng.p;
+      item.cPerUnit = newIng.c;
+      item.fPerUnit = newIng.f;
+      item.aisle = newIng.aisle;
+      item.note = `Swapped from ${oldName}`;
+
+      state.builder.swappingUid = null;
+      state.builder.swapSearch = '';
+      saveState();
+      render();
+      showToast(`Swapped ${oldName} → ${newIng.name.split('(')[0].trim()} — macros recounted!`);
+    }
+
+    function getSwapCandidates(item, searchText = '') {
+      const allowed = INGREDIENTS_DB.filter(ing => {
+        if (ing.id === item.ingId) return false;
+        if (!state.profile.allowPorkNeck && ing.id === 'pork-neck') return false;
+        return true;
+      });
+      if (searchText.trim()) {
+        return findIngredientMatches(searchText)
+          .filter(ing => ing.id !== item.ingId && (state.profile.allowPorkNeck || ing.id !== 'pork-neck'))
+          .slice(0, 8);
+      }
+      // Same-category smart swaps first!
+      const cat = item.cat || (item.ingId && ING_MAP[item.ingId]?.cat) || 'protein';
+      return allowed.filter(ing => ing.cat === cat).slice(0, 8);
     }
 
     function computeBuilderMacros() {
@@ -2482,24 +3422,25 @@
           : it.split === 'third' ? '1/3 you, 2/3 him'
           : it.split === 'you' ? 'yours only'
           : 'his only';
-        return `${it.name} (${it.qty} × ${it.unitLabel}: ${sLabel})`;
+        return `${it.name.split('(')[0].trim()} (${it.qty} × ${it.unitLabel}: ${sLabel})`;
       });
 
+      const meta = b.activeRecipeMeta;
       const newRecipe = {
         id: 'custom_' + Date.now(),
         name: title,
         type: b.mealType === 'main' ? 'main' : 'quick',
-        cuisine: 'Global',
-        appliances: ['pan'],
-        timeMin: b.mealType === 'main' ? 30 : 10,
+        cuisine: meta?.cuisine || 'Global',
+        appliances: meta?.appliances || ['pan'],
+        timeMin: meta?.timeMin || (b.mealType === 'main' ? 30 : 10),
         hasPorkNeck,
         leftoverFriendly: false,
         isCustom: true,
-        tagline: `Custom meal built with ${b.items.slice(0, 4).map(i => i.name.split('(')[0].trim()).join(', ')}${b.items.length > 4 ? '…' : ''}.`,
+        tagline: meta?.tagline || `Custom meal with ${b.items.slice(0, 4).map(i => i.name.split('(')[0].trim()).join(', ')}${b.items.length > 4 ? '…' : ''}.`,
         you: macros.you,
         him: b.mode === 'solo' ? macros.you : macros.him,
         plating: {
-          protein: b.mode === 'solo' ? 'Counted for your plate (1 person)' : 'Follow your custom ingredient split below',
+          protein: b.mode === 'solo' ? 'Counted for your plate (1 person)' : 'Follow your customized ingredient split below',
           carbs: splitNotes.slice(0, 3).join(' • '),
           veggies: 'Add extra fresh veggies on the side for volume anytime',
           sauce: splitNotes.length > 3 ? splitNotes.slice(3).join(' • ') : 'Season to taste'
@@ -2509,10 +3450,12 @@
           qty: `${it.qty} × ${it.unitLabel}`,
           aisle: it.aisle || 'Pantry & Staples'
         })),
-        steps: [
-          'Assemble or cook your chosen ingredients together — no scale needed.',
-          'Plate according to your split above and enjoy!'
-        ]
+        steps: (meta?.steps && meta.steps.length)
+          ? meta.steps
+          : [
+              'Assemble or cook your chosen ingredients together — no scale needed.',
+              'Plate according to your split above and enjoy!'
+            ]
       };
 
       state.customRecipes.unshift(newRecipe);
@@ -2521,7 +3464,7 @@
       if (assignToDay !== null && assignToDay !== undefined) {
         selectMeal(assignToDay, newRecipe.type, newRecipe.id);
         state.selectedDay = assignToDay;
-        state.activeTab = 'planner';
+        state.activeTab = 'myweek';
         showToast(`Saved "${title}" & added to ${DAY_NAMES[assignToDay]}!`);
       } else {
         saveState();
@@ -2548,12 +3491,11 @@
     function renderBuilder(targets) {
       const b = state.builder;
       const preset = detectCravingPreset(b.prompt || b.mealName);
-      const matchingRecipes = findMatchingRecipesForCraving(b.prompt || b.mealName);
       const macros = computeBuilderMacros();
       const autocomplete = b.ingredientInput.trim() ? findIngredientMatches(b.ingredientInput).slice(0, 6) : [];
       const solo = b.mode === 'solo';
+      const meta = b.activeRecipeMeta;
 
-      // Remaining budget preview for selected assignDay (replacing the selected slot)
       const targetDay = state.week[b.assignDay] || state.week[0];
       const otherSlotId = b.mealType === 'main' ? targetDay?.pickedQuick : targetDay?.pickedMain;
       const otherMeal = otherSlotId ? RECIPE_MAP[otherSlotId] : null;
@@ -2576,20 +3518,57 @@
         const rowProt = Math.round(it.pPerUnit * q * 10) / 10;
         const rowCarbs = Math.round(it.cPerUnit * q * 10) / 10;
         const rowFat = Math.round(it.fPerUnit * q * 10) / 10;
+        const isSwapping = b.swappingUid === it.uid;
+        const swapOptions = isSwapping ? getSwapCandidates(it, b.swapSearch) : [];
+
         return `
-          <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-col gap-2.5">
+          <div class="p-3 rounded-xl bg-[var(--content)] border ${isSwapping ? 'border-[var(--primary)]' : 'border-[var(--card-border)]'} flex flex-col gap-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="text-xs sm:text-sm font-medium leading-snug">${escapeHtml(it.name)}</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-xs sm:text-sm font-medium leading-snug">${escapeHtml(it.name)}</span>
+                  ${it.note ? `<span class="text-xs px-1.5 py-0.5 rounded tint-success text-[var(--success)]">${escapeHtml(it.note)}</span>` : ''}
+                </div>
                 <div class="text-xs text-[var(--muted-foreground)] font-mono tabular-nums mt-0.5">
                   Total: <strong class="text-[var(--foreground)]">${rowKcal} kcal</strong> • ${rowProt}g P • ${rowCarbs}g C • ${rowFat}g F
                   <span class="font-sans">(${escapeHtml(it.unitLabel)} each)</span>
                 </div>
               </div>
-              <button data-builder-remove="${it.uid}" class="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer shrink-0" aria-label="Remove ingredient" title="Remove">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-              </button>
+              <div class="flex items-center gap-1 shrink-0">
+                <button data-toggle-swap="${it.uid}" class="px-2 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
+                  isSwapping
+                    ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                    : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)] hover:border-[var(--primary)]'
+                }" title="Exchange this ingredient for another and recount macros">
+                  ⇄ Swap
+                </button>
+                <button data-builder-remove="${it.uid}" class="p-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--error)] hover:bg-[var(--secondary)] cursor-pointer" aria-label="Remove ingredient" title="Remove">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
             </div>
+
+            <!-- Inline ⇄ Swap Ingredient Picker -->
+            ${isSwapping ? `
+              <div class="p-3 rounded-lg bg-[var(--card)] border border-primary-soft space-y-2.5 text-xs">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold">Exchange "${escapeHtml(it.name.split('(')[0].trim())}" with:</span>
+                  <button data-toggle-swap="${it.uid}" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Cancel</button>
+                </div>
+                <input id="swap-search-input" type="text" value="${escapeHtml(b.swapSearch)}" placeholder="Search any replacement (e.g. chicken, tofu, salmon, skyr, tortilla)..." class="w-full px-2.5 py-1.5 rounded-md bg-[var(--content)] border border-[var(--border)] text-xs focus:outline-none focus:border-[var(--primary)]" />
+                <div class="flex flex-wrap gap-1.5">
+                  ${swapOptions.length
+                    ? swapOptions.map(opt => `
+                        <button data-confirm-swap-uid="${it.uid}" data-confirm-swap-ing="${opt.id}" class="px-2.5 py-1.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-left transition-colors cursor-pointer">
+                          <span class="font-medium">${escapeHtml(opt.name.split('(')[0].trim())}</span>
+                          <span class="text-[var(--muted-foreground)] font-mono ml-1">(${opt.kcal} kcal, ${opt.p}g P)</span>
+                        </button>
+                      `).join('')
+                    : `<span class="text-[var(--muted-foreground)]">No match — try another word.</span>`
+                  }
+                </div>
+              </div>
+            ` : ''}
 
             <div class="flex flex-wrap items-center justify-between gap-2">
               <!-- Quantity Stepper -->
@@ -2624,75 +3603,129 @@
 
       return `
         <div class="space-y-5">
-          <!-- Step 1: What are you craving? -->
+          <!-- Step 1: Craving Recipe Finder -->
           <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3.5">
-            <div class="space-y-1">
-              <h2 class="text-base font-semibold">What do you feel like eating?</h2>
-              <p class="text-xs text-[var(--muted-foreground)]">
-                Type anything like <em>"I want sandwiches"</em>, <em>"cottage cheese bowl"</em>, or <em>"steak"</em> — then type or tap your ingredients to count macros automatically (no scale needed).
-              </p>
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="space-y-1">
+                <h2 class="text-base font-semibold">Craving Recipe Finder &amp; Macro Counter</h2>
+                <p class="text-xs text-[var(--muted-foreground)]">
+                  Type anything — <em>"I want springrolls"</em>, <em>"pad thai"</em>, <em>"carbonara"</em>, <em>"sandwiches"</em>, <em>"gołąbki"</em> — I'll find a recipe, count macros, and let you <strong>⇄ Swap</strong> or <strong>+ Add</strong> ingredients with instant recalculation.
+                </p>
+              </div>
+              <div class="inline-flex rounded-lg bg-[var(--secondary)] p-0.5 text-xs shrink-0">
+                <button data-builder-mode="two" class="px-3 py-1.5 rounded-md cursor-pointer ${!solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">For 2 (You + Him)</button>
+                <button data-builder-mode="solo" class="px-3 py-1.5 rounded-md cursor-pointer ${solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">Just My Plate</button>
+              </div>
             </div>
 
             <div class="flex flex-col sm:flex-row gap-2">
-              <input id="builder-prompt-input" type="text" value="${escapeHtml(b.prompt)}" placeholder='e.g. "I want sandwiches", "kanapki z indykiem", "steak plate"...' class="flex-1 px-3.5 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
-              <div class="inline-flex rounded-lg bg-[var(--secondary)] p-0.5 text-xs shrink-0 self-start sm:self-auto">
-                <button data-builder-mode="two" class="px-3 py-2 rounded-md cursor-pointer ${!solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">For 2 (You + Him)</button>
-                <button data-builder-mode="solo" class="px-3 py-2 rounded-md cursor-pointer ${solo ? 'bg-[var(--card)] text-[var(--foreground)] font-medium shadow-sm' : 'text-[var(--muted-foreground)]'}">Just My Plate</button>
+              <input id="builder-prompt-input" type="text" value="${escapeHtml(b.prompt)}" placeholder='Type what you crave: e.g. "I want springrolls", "ramen", "pizza", "sandwiches"...' class="flex-1 px-3.5 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+              <div class="flex gap-2 shrink-0">
+                <button id="btn-find-craving-recipe" class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs sm:text-sm font-medium hover:opacity-90 cursor-pointer whitespace-nowrap">
+                  ${b.searchingOnline ? 'Searching…' : 'Find Recipe'}
+                </button>
+                <button id="btn-search-online-recipe" class="px-3 py-2.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer whitespace-nowrap" title="Look up additional recipes from the online recipe database">
+                  Web Search
+                </button>
               </div>
             </div>
 
             <!-- Quick Craving Presets -->
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
-              <span class="text-[var(--muted-foreground)] mr-1">Quick cravings:</span>
+              <span class="text-[var(--muted-foreground)] mr-1">Try:</span>
               ${CRAVING_PRESETS.map(p => `
-                <button data-craving-preset="${escapeHtml(p.label)}" class="px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
+                <button data-craving-preset="${escapeHtml(p.prompt)}" class="px-2.5 py-1 rounded-md border transition-colors cursor-pointer ${
                   preset.key === p.key && b.prompt
                     ? 'tint-primary border-primary-soft text-[var(--primary)] font-medium'
                     : 'bg-[var(--content)] border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]'
-                }">I want ${p.label.toLowerCase()}</button>
+                }">${escapeHtml(p.label)}</button>
               `).join('')}
             </div>
 
-            <!-- Matching Ready-Made Ideas from Recipe Book -->
-            ${matchingRecipes.length ? `
-              <div class="pt-2 border-t border-[var(--card-border)] space-y-2">
-                <div class="text-xs font-medium text-[var(--muted-foreground)]">Ready-made ideas matching "${escapeHtml(cleanCravingTitle(b.prompt || b.mealName))}" (click to inspect, or build your own below):</div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                  ${matchingRecipes.map(r => `
-                    <button data-open-recipe="${r.id}" class="p-2.5 rounded-lg bg-[var(--content)] border border-[var(--card-border)] hover:border-[var(--primary)] text-left transition-colors cursor-pointer">
-                      <div class="text-xs font-medium leading-snug line-clamp-2">${escapeHtml(r.name)}</div>
-                      <div class="text-xs font-mono text-[var(--muted-foreground)] mt-1">${r.you.protein}g P • ${r.you.kcal} kcal</div>
-                    </button>
-                  `).join('')}
-                </div>
+            <!-- Variant Switcher if multiple recipes matched (e.g. Fresh Spring Rolls vs Air Fryer Crispy Spring Rolls) -->
+            ${b.cravingMatches && b.cravingMatches.length > 1 ? `
+              <div class="pt-2 border-t border-[var(--card-border)] flex flex-wrap items-center gap-2 text-xs">
+                <span class="text-[var(--muted-foreground)] font-medium">Found ${b.cravingMatches.length} versions — pick one:</span>
+                ${b.cravingMatches.map((m, idx) => `
+                  <button data-pick-craving-match="${idx}" class="px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                    meta?.id === m.id
+                      ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] font-medium'
+                      : 'bg-[var(--content)] border-[var(--border)] hover:border-[var(--primary)]'
+                  }">${escapeHtml(m.name)}</button>
+                `).join('')}
               </div>
             ` : ''}
           </section>
 
-          <!-- Main Two-Column Builder: Left = Type & Pick Ingredients | Right = Live Macros & Save -->
-          <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
-            <!-- Left Column (3 cols): Add & Edit Ingredients -->
-            <section class="lg:col-span-3 p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
-              <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm sm:text-base font-semibold">Type Your Ingredients</h3>
-                <button id="btn-toggle-custom-ing" class="text-xs text-[var(--link)] hover:underline cursor-pointer">
-                  ${b.showCustomForm ? 'Hide manual entry' : '+ Manual item (custom label)'}
-                </button>
+          <!-- Found Recipe Steps Banner (when a recipe is loaded) -->
+          ${meta ? `
+            <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-primary-soft space-y-3">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span class="px-2 py-0.5 rounded-md font-medium ${cuisineBadgeClass(meta.cuisine)}">${escapeHtml(meta.cuisine)}</span>
+                    <span class="px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)]">${(meta.appliances || ['pan']).map(a => APPLIANCES[a]?.label || a).join(' + ')}</span>
+                    <span class="text-[var(--muted-foreground)]">${meta.timeMin} min • ${escapeHtml(meta.source)}</span>
+                  </div>
+                  <h3 class="text-base font-semibold">${escapeHtml(meta.name)}</h3>
+                  ${meta.tagline ? `<p class="text-xs text-[var(--muted-foreground)]">${escapeHtml(meta.tagline)}</p>` : ''}
+                </div>
               </div>
 
-              <!-- Natural Free-Text Input + Autocomplete -->
-              <div class="space-y-2">
-                <div class="flex gap-2">
-                  <input id="builder-ing-input" type="text" value="${escapeHtml(b.ingredientInput)}" placeholder='Type e.g. "2 slices rye bread, 4 slices turkey, 2 eggs, 1 tsp butter, tomato"' class="flex-1 px-3 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
-                  <button id="btn-parse-ingredients" class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
-                    Add
+              ${meta.porkSwapNotice ? `
+                <div class="px-3 py-2 rounded-lg tint-success border border-success-soft text-xs">
+                  <strong>Pork-Safe Auto-Swap:</strong> ${escapeHtml(meta.porkSwapNotice)}
+                </div>
+              ` : ''}
+
+              ${meta.steps && meta.steps.length ? `
+                <details open class="text-xs sm:text-sm">
+                  <summary class="cursor-pointer font-semibold text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] select-none">How to make it (${meta.steps.length} steps)</summary>
+                  <ol class="mt-2 space-y-1.5 list-decimal list-inside leading-relaxed text-[var(--foreground)]">
+                    ${meta.steps.map(s => `<li class="pl-1">${escapeHtml(s)}</li>`).join('')}
+                  </ol>
+                </details>
+              ` : ''}
+            </section>
+          ` : ''}
+
+          <!-- Main Two-Column Builder: Left = Swap/Add Ingredients | Right = Live Recounted Macros & Save -->
+          <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+            <!-- Left Column (3 cols): Editable Recipe Ingredients + Add More -->
+            <section class="lg:col-span-3 p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+              <!-- Active Ingredients (shown first when a recipe is loaded so swapping is front & center!) -->
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="text-sm sm:text-base font-semibold">
+                    Ingredients (${b.items.length}) <span class="text-xs font-normal text-[var(--muted-foreground)]">— tap ⇄ Swap or adjust qty to recount macros</span>
+                  </h3>
+                  ${b.items.length ? `<button id="btn-clear-builder" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer shrink-0">Clear all</button>` : ''}
+                </div>
+
+                ${b.items.length
+                  ? `<div class="space-y-2">${itemRows}</div>`
+                  : `<div class="p-6 rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">
+                       Type a craving above like <strong>"I want springrolls"</strong> and click <strong>Find Recipe</strong> — or type/tap ingredients below to build from scratch!
+                     </div>`
+                }
+              </div>
+
+              <!-- Add Extra Ingredients -->
+              <div class="space-y-2.5 pt-3 border-t border-[var(--card-border)]">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold">Add More Ingredients</span>
+                  <button id="btn-toggle-custom-ing" class="text-xs text-[var(--link)] hover:underline cursor-pointer">
+                    ${b.showCustomForm ? 'Hide manual entry' : '+ Manual item (custom label)'}
                   </button>
                 </div>
-                <p class="text-xs text-[var(--muted-foreground)]">
-                  Works in English &amp; Polish with household units (<em>slices, eggs, tubs, tsp, tbsp</em>) or grams (<em>150g chicken</em>). Separate multiple items with commas and press Enter.
-                </p>
 
-                <!-- Instant Autocomplete Suggestions -->
+                <div class="flex gap-2">
+                  <input id="builder-ing-input" type="text" value="${escapeHtml(b.ingredientInput)}" placeholder='Type e.g. "1/2 avocado, 1 egg, 150g chicken" (English or Polish)' class="flex-1 px-3 py-2.5 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+                  <button id="btn-parse-ingredients" class="px-4 py-2.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer shrink-0">
+                    + Add
+                  </button>
+                </div>
+
                 ${autocomplete.length ? `
                   <div class="rounded-lg bg-[var(--content)] border border-[var(--border)] divide-y divide-[var(--card-border)] overflow-hidden">
                     ${autocomplete.map(ing => `
@@ -2703,51 +3736,35 @@
                     `).join('')}
                   </div>
                 ` : ''}
-              </div>
 
-              <!-- Optional Manual Custom Ingredient Form -->
-              ${b.showCustomForm ? `
-                <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2.5 text-xs">
-                  <div class="font-medium">Add any packaged or custom ingredient</div>
-                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <input id="custom-ing-name" type="text" value="${escapeHtml(b.customDraft.name)}" placeholder="Item name (e.g. Protein pudding)" class="col-span-2 px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
-                    <input id="custom-ing-unit" type="text" value="${escapeHtml(b.customDraft.qtyLabel)}" placeholder="Unit (e.g. 1 cup)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
-                    <input id="custom-ing-kcal" type="number" min="0" value="${escapeHtml(b.customDraft.kcal)}" placeholder="Calories (kcal)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
-                    <input id="custom-ing-p" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.p)}" placeholder="Protein (g)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
-                    <input id="custom-ing-c" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.c)}" placeholder="Carbs (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
-                    <input id="custom-ing-f" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.f)}" placeholder="Fat (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
-                    <button id="btn-add-custom-ing" class="col-span-2 px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
-                      Add Custom Item
-                    </button>
+                ${b.showCustomForm ? `
+                  <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--border)] space-y-2.5 text-xs">
+                    <div class="font-medium">Add any packaged or custom ingredient</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      <input id="custom-ing-name" type="text" value="${escapeHtml(b.customDraft.name)}" placeholder="Item name (e.g. Hoisin sauce)" class="col-span-2 px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
+                      <input id="custom-ing-unit" type="text" value="${escapeHtml(b.customDraft.qtyLabel)}" placeholder="Unit (e.g. 1 tbsp)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)]" />
+                      <input id="custom-ing-kcal" type="number" min="0" value="${escapeHtml(b.customDraft.kcal)}" placeholder="Calories (kcal)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                      <input id="custom-ing-p" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.p)}" placeholder="Protein (g)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                      <input id="custom-ing-c" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.c)}" placeholder="Carbs (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                      <input id="custom-ing-f" type="number" min="0" step="0.5" value="${escapeHtml(b.customDraft.f)}" placeholder="Fat (g, opt)" class="px-2.5 py-2 rounded-lg bg-[var(--card)] border border-[var(--border)] font-mono" />
+                      <button id="btn-add-custom-ing" class="col-span-2 px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-medium hover:opacity-90 cursor-pointer">
+                        Add Custom Item
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <!-- Tailored Quick-Add Chips -->
+                <div class="space-y-1.5 pt-1">
+                  <div class="text-xs text-[var(--muted-foreground)]">Quick-add ingredients:</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${starterChips}
                   </div>
                 </div>
-              ` : ''}
-
-              <!-- Tailored Quick-Add Chips -->
-              <div class="space-y-2 pt-1">
-                <div class="text-xs font-medium text-[var(--muted-foreground)]">Quick-tap ingredients for ${escapeHtml(preset.label)} (no pork except pork neck):</div>
-                <div class="flex flex-wrap gap-1.5">
-                  ${starterChips}
-                </div>
-              </div>
-
-              <!-- Current Ingredient List -->
-              <div class="space-y-2.5 pt-2 border-t border-[var(--card-border)]">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold">Ingredients in This Meal (${b.items.length})</span>
-                  ${b.items.length ? `<button id="btn-clear-builder" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer">Clear all</button>` : ''}
-                </div>
-
-                ${b.items.length
-                  ? `<div class="space-y-2">${itemRows}</div>`
-                  : `<div class="p-6 rounded-xl bg-[var(--content)] border border-dashed border-[var(--border)] text-center text-xs text-[var(--muted-foreground)]">
-                       Your meal is empty. Type ingredients above (like <strong>"2 slices rye bread, 1 tub cottage cheese, 2 eggs"</strong>) or tap the quick chips!
-                     </div>`
-                }
               </div>
             </section>
 
-            <!-- Right Column (2 cols): Live Macro Counter + Save to Plan -->
+            <!-- Right Column (2 cols): Live Recounted Macros + Save to Weekly Meals -->
             <aside class="lg:col-span-2 space-y-4">
               <section class="p-4 sm:p-5 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-4">
                 <div class="flex items-center justify-between gap-2">
@@ -2777,7 +3794,7 @@
                   </div>
                 </div>
 
-                <!-- His Plate Readout (in 2-person mode) -->
+                <!-- His Plate Readout -->
                 ${!solo ? `
                   <div class="p-3.5 rounded-xl bg-[var(--content)] border border-[var(--card-border)] space-y-2">
                     <div class="flex items-center justify-between text-xs">
@@ -2810,11 +3827,11 @@
                   ${progressBarHtml('Your day calories', projectedYouKcal, targets.you.kcal, ' kcal', 'var(--primary)')}
                 </div>
 
-                <!-- Save & Assign Controls -->
+                <!-- Save & Add to My Weekly Meals -->
                 <div class="pt-3 border-t border-[var(--card-border)] space-y-3 text-xs">
                   <label class="block space-y-1">
                     <span class="text-[var(--muted-foreground)]">Meal name</span>
-                    <input id="builder-meal-name" type="text" value="${escapeHtml(b.mealName || cleanCravingTitle(b.prompt))}" placeholder="e.g. Turkey & Egg Sandwiches" class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-sm text-[var(--foreground)]" />
+                    <input id="builder-meal-name" type="text" value="${escapeHtml(b.mealName || cleanCravingTitle(b.prompt))}" placeholder="e.g. Shrimp & Chicken Spring Rolls" class="w-full px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-sm text-[var(--foreground)]" />
                   </label>
 
                   <div class="grid grid-cols-2 gap-2">
@@ -3251,15 +4268,23 @@
           </ol>
         </section>
 
-        <!-- Quick Assign to Any Day -->
-        <div class="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs text-[var(--muted-foreground)]">Assign this ${r.type} meal to a day:</span>
-          <div class="flex flex-wrap gap-1.5">
-            ${DAYS.map((d, idx) => `
-              <button data-assign-day="${idx}" data-assign-slot="${r.type}" data-assign-id="${r.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition-colors cursor-pointer">
-                ${d}
-              </button>
-            `).join('')}
+        <!-- Customize / Swap Ingredients + Quick Assign to Any Day -->
+        <div class="pt-3 border-t border-[var(--border)] space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-[var(--muted-foreground)]">Want to exchange or add ingredients &amp; recount macros?</span>
+            <button data-customize-recipe="${r.id}" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+              ⇄ Swap / Add Ingredients
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-[var(--muted-foreground)]">Assign this ${r.type} meal to a day:</span>
+            <div class="flex flex-wrap gap-1.5">
+              ${DAYS.map((d, idx) => `
+                <button data-assign-day="${idx}" data-assign-slot="${r.type}" data-assign-id="${r.id}" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition-colors cursor-pointer">
+                  ${d}
+                </button>
+              `).join('')}
+            </div>
           </div>
         </div>
       `;
@@ -3283,6 +4308,7 @@
 
       const main = document.getElementById('main-content');
       if (state.activeTab === 'planner') main.innerHTML = renderPlanner(targets);
+      else if (state.activeTab === 'myweek') main.innerHTML = renderMyWeek(targets);
       else if (state.activeTab === 'builder') main.innerHTML = renderBuilder(targets);
       else if (state.activeTab === 'recipes') main.innerHTML = renderRecipes();
       else if (state.activeTab === 'shopping') main.innerHTML = renderShopping();
@@ -3305,7 +4331,7 @@
             : `Not in database: "${unmatched[0]}" — enter its macros below!`
         );
       } else if (matched.length > 0) {
-        showToast(`Added ${matched.length} ingredient${matched.length > 1 ? 's' : ''} — macros updated!`);
+        showToast(`Added ${matched.length} ingredient${matched.length > 1 ? 's' : ''} — macros recounted!`);
       }
       saveState();
       render();
@@ -3337,7 +4363,74 @@
 
       if (target.closest('#btn-launch-craving')) {
         const inp = document.getElementById('quick-craving-input');
-        launchCravingBuilder(inp ? inp.value : '');
+        findAndLoadCravingRecipe(inp ? inp.value : '', false);
+        return;
+      }
+
+      if (target.closest('#btn-find-craving-recipe')) {
+        const inp = document.getElementById('builder-prompt-input');
+        findAndLoadCravingRecipe(inp ? inp.value : state.builder.prompt, false);
+        return;
+      }
+
+      if (target.closest('#btn-search-online-recipe')) {
+        const inp = document.getElementById('builder-prompt-input');
+        findAndLoadCravingRecipe(inp ? inp.value : state.builder.prompt, true);
+        return;
+      }
+
+      const matchPickBtn = target.closest('[data-pick-craving-match]');
+      if (matchPickBtn) {
+        const idx = Number(matchPickBtn.dataset.pickCravingMatch);
+        const match = state.builder.cravingMatches?.[idx];
+        if (match) {
+          loadCravingRecipeIntoBuilder(match);
+          showToast(`Loaded "${match.name}"!`);
+        }
+        return;
+      }
+
+      const customRecBtn = target.closest('[data-customize-recipe]');
+      if (customRecBtn) {
+        closeRecipeModal();
+        const dayAttr = customRecBtn.dataset.customizeDay;
+        loadExistingRecipeIntoBuilder(customRecBtn.dataset.customizeRecipe, dayAttr !== undefined ? Number(dayAttr) : null);
+        return;
+      }
+
+      const toggleSwapBtn = target.closest('[data-toggle-swap]');
+      if (toggleSwapBtn) {
+        const uid = toggleSwapBtn.dataset.toggleSwap;
+        state.builder.swappingUid = state.builder.swappingUid === uid ? null : uid;
+        state.builder.swapSearch = '';
+        saveState();
+        render();
+        if (state.builder.swappingUid) {
+          const inp = document.getElementById('swap-search-input');
+          if (inp) inp.focus();
+        }
+        return;
+      }
+
+      const confirmSwapBtn = target.closest('[data-confirm-swap-uid]');
+      if (confirmSwapBtn) {
+        swapBuilderIngredient(confirmSwapBtn.dataset.confirmSwapUid, confirmSwapBtn.dataset.confirmSwapIng);
+        return;
+      }
+
+      if (target.closest('#btn-copy-week-menu')) {
+        const lines = state.week.map((wd, i) => {
+          const m = wd.pickedMain ? RECIPE_MAP[wd.pickedMain] : null;
+          const q = wd.pickedQuick ? RECIPE_MAP[wd.pickedQuick] : null;
+          const yK = (m?.you.kcal || 0) + (q?.you.kcal || 0);
+          const yP = (m?.you.protein || 0) + (q?.you.protein || 0);
+          return `${DAY_NAMES[i]}:\n  • Main: ${m ? m.name + (wd.isLeftoverMain ? ' (Leftovers)' : '') : '—'}\n  • Quick: ${q ? q.name : '—'}\n  • Your plate: ${yP}g P • ${yK} kcal`;
+        }).join('\n\n');
+        if (navigator.clipboard) {
+          navigator.clipboard.writeText(`PLATESPLIT WEEKLY MEALS\n\n${lines}`).then(() => showToast('Weekly meals copied to clipboard!'));
+        } else {
+          showToast('Copy not supported in this browser.');
+        }
         return;
       }
 
@@ -3369,7 +4462,7 @@
 
       const presetBtn = target.closest('[data-craving-preset]');
       if (presetBtn) {
-        launchCravingBuilder('I want ' + presetBtn.dataset.cravingPreset.toLowerCase());
+        findAndLoadCravingRecipe(presetBtn.dataset.cravingPreset, false);
         return;
       }
 
@@ -3379,7 +4472,7 @@
         if (ing) {
           addIngredientToBuilder(ing, 1);
           render();
-          showToast(`Added ${ing.name.split('(')[0].trim()}`);
+          showToast(`Added ${ing.name.split('(')[0].trim()} — macros recounted!`);
         }
         return;
       }
@@ -3388,7 +4481,6 @@
       if (autoBtn) {
         const ing = ING_MAP[autoBtn.dataset.builderPickAuto];
         if (ing) {
-          // Preserve any leading quantity the user typed before clicking autocomplete
           const raw = state.builder.ingredientInput.trim();
           const numMatch = raw.match(/^(\d+\/\d+|\d+(?:[.,]\d+)?)\s*(g|gr|grams|ml)?\b/i);
           let qty = 1;
@@ -3434,6 +4526,7 @@
         state.builder.items.push({
           uid: 'bi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
           ingId: null,
+          cat: 'veg',
           name,
           unitLabel: (d.qtyLabel || '1 serving').trim(),
           qty: 1,
@@ -3448,7 +4541,7 @@
         state.builder.showCustomForm = false;
         saveState();
         render();
-        showToast(`Added "${name}"!`);
+        showToast(`Added "${name}" — macros recounted!`);
         return;
       }
 
@@ -3478,6 +4571,7 @@
       const remBtn = target.closest('[data-builder-remove]');
       if (remBtn) {
         state.builder.items = state.builder.items.filter(i => i.uid !== remBtn.dataset.builderRemove);
+        if (state.builder.swappingUid === remBtn.dataset.builderRemove) state.builder.swappingUid = null;
         saveState();
         render();
         return;
@@ -3485,9 +4579,12 @@
 
       if (target.closest('#btn-clear-builder')) {
         state.builder.items = [];
+        state.builder.activeRecipeMeta = null;
+        state.builder.cravingMatches = [];
+        state.builder.swappingUid = null;
         saveState();
         render();
-        showToast('Cleared builder ingredients.');
+        showToast('Cleared builder.');
         return;
       }
 
@@ -3507,10 +4604,11 @@
         return;
       }
 
-      // Day selection
+      // Day selection (jumps cleanly to Plan Day for that day)
       const dayBtn = target.closest('[data-day]');
       if (dayBtn) {
         state.selectedDay = Number(dayBtn.dataset.day);
+        state.activeTab = 'planner';
         state.plannerView = 'day';
         saveState();
         render();
@@ -3626,14 +4724,14 @@
         return;
       }
       if (t.id === 'builder-prompt-input') {
-        const pos = t.selectionStart;
         state.builder.prompt = t.value;
-        const cleaned = cleanCravingTitle(t.value);
-        state.builder.mealName = cleaned;
-        const preset = detectCravingPreset(t.value);
-        state.builder.mealType = preset.defaultType || state.builder.mealType;
         saveState();
-        renderKeepFocus('builder-prompt-input', pos);
+        return;
+      }
+      if (t.id === 'swap-search-input') {
+        const pos = t.selectionStart;
+        state.builder.swapSearch = t.value;
+        renderKeepFocus('swap-search-input', pos);
         return;
       }
       if (t.id === 'builder-ing-input') {
@@ -3726,14 +4824,13 @@
       if (e.key === 'Enter') {
         if (e.target && e.target.id === 'quick-craving-input') {
           e.preventDefault();
-          launchCravingBuilder(e.target.value);
+          findAndLoadCravingRecipe(e.target.value, false);
         } else if (e.target && e.target.id === 'builder-ing-input') {
           e.preventDefault();
           submitBuilderIngredients();
         } else if (e.target && e.target.id === 'builder-prompt-input') {
           e.preventDefault();
-          const box = document.getElementById('builder-ing-input');
-          if (box) box.focus();
+          findAndLoadCravingRecipe(e.target.value, false);
         }
       }
     });
