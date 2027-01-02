@@ -19,6 +19,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script type="module" src="./dist/firebase-sync.js"></script>
   <style>
     :root {
       --background: #fffaf5;
@@ -165,6 +166,7 @@
         </div>
 
         <div id="planner-quick-actions" class="flex items-center gap-2 flex-wrap">
+          <div id="cloud-sync-controls" class="flex items-center gap-2 flex-wrap"></div>
           <button id="btn-install-app" class="hidden items-center gap-1.5 px-3 py-2 rounded-xl tint-success text-[var(--success)] border border-success-soft text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer" title="Install Whisk &amp; Whimsy to your phone home screen">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -190,6 +192,9 @@
         </div>
       </nav>
     </header>
+
+    <!-- Live Sync Alerts & Partner Invites -->
+    <div id="cloud-sync-banner" class="hidden"></div>
 
     <!-- Main View Container -->
     <main id="main-content" class="min-w-0 fade-in"></main>
@@ -2511,51 +2516,47 @@
     }
 
     function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return structuredClone(DEFAULT_STATE);
-        const parsed = JSON.parse(raw);
-        const merged = {
-          ...structuredClone(DEFAULT_STATE),
-          ...parsed,
-          profile: {
-            ...structuredClone(DEFAULT_STATE.profile),
-            ...(parsed.profile || {}),
-            you: { ...DEFAULT_STATE.profile.you, ...(parsed.profile?.you || {}) },
-            him: { ...DEFAULT_STATE.profile.him, ...(parsed.profile?.him || {}) },
-            appliances: { ...DEFAULT_STATE.profile.appliances, ...(parsed.profile?.appliances || {}) }
-          },
-          customRecipes: Array.isArray(parsed.customRecipes) ? parsed.customRecipes : [],
-          builder: {
-            ...structuredClone(DEFAULT_STATE.builder),
-            ...(parsed.builder || {}),
-            customDraft: { ...DEFAULT_STATE.builder.customDraft, ...(parsed.builder?.customDraft || {}) },
-            items: Array.isArray(parsed.builder?.items) ? parsed.builder.items : []
-          },
-          filters: { ...DEFAULT_STATE.filters, ...(parsed.filters || {}) }
-        };
-        // One-time upgrade: clear old auto-picked selections so user starts cleanly at 0/2 on Friday!
-        if (!parsed.manualPickV2) {
-          merged.manualPickV2 = true;
-          merged.weekStart = 'fri';
-          merged.selectedDay = 4;
-          if (Array.isArray(merged.week) && merged.week.length === 7) {
-            merged.week = merged.week.map(d => ({ ...d, pickedMain: null, pickedQuick: null, isLeftoverMain: false }));
-          }
-          merged.checkedShopping = {};
-        }
-        return merged;
-      } catch {
-        return structuredClone(DEFAULT_STATE);
-      }
+      return structuredClone(DEFAULT_STATE);
     }
 
     let state = loadState();
     let openDayPickerKey = null;
     syncRecipeRegistry();
 
-    function saveState() {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+    function getPersistedFingerprint() {
+      return JSON.stringify({
+        ws: state.weekStart,
+        p: state.profile,
+        w: state.week,
+        f: state.favorites,
+        s: state.checkedShopping,
+        c: state.customRecipes
+      });
+    }
+
+    let lastPersistedHash = getPersistedFingerprint();
+    let cloudSaveTimer = null;
+
+    function saveState(opts = {}) {
+      const nextHash = getPersistedFingerprint();
+      if (nextHash === lastPersistedHash) return;
+      lastPersistedHash = nextHash;
+      if (opts && opts.silent) return;
+      if (!window.WhimsyCloud) return;
+
+      const cs = window.WhimsyCloud.getStatus();
+      if (!cs.user) {
+        // Deferred sign-in on first save (triggers signInWithPopup inside user gesture!)
+        window.WhimsyCloud.saveState(state, { allowSignInPrompt: true }).then(saved => {
+          if (saved) showToast('Signed in & saved live across your devices!');
+        }).catch(() => {});
+        return;
+      }
+
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(() => {
+        window.WhimsyCloud.saveState(state, { allowSignInPrompt: false }).catch(() => {});
+      }, 120);
     }
 
     // Cross-device URL hash sync (#sync=<base64url>)
@@ -2932,7 +2933,7 @@
       state.selectedDay = ordered[0];
       state.checkedShopping = {};
       openDayPickerKey = null;
-      saveState();
+      saveState({ silent });
       if (!silent) showToast('Fresh unique weekly ideas ready — zero repeats across all 7 days!');
       render();
     }
@@ -3114,7 +3115,7 @@
       render();
     }
 
-    function sanitizeWeekRecipes() {
+    function sanitizeWeekRecipes(silent = false) {
       let changed = false;
       const cleanFavs = (state.favorites || []).filter(id => !!RECIPE_MAP[id]);
       if (cleanFavs.length !== (state.favorites || []).length) {
@@ -3193,14 +3194,14 @@
         });
       });
 
-      if (changed) saveState();
+      if (changed) saveState({ silent });
     }
 
     // Ensure week exists on first load, and scrub/deduplicate recipes from saved state
     if (!state.week || state.week.length !== 7) {
       generateFreshWeek(true);
     } else {
-      sanitizeWeekRecipes();
+      sanitizeWeekRecipes(true);
     }
 
     // =========================================================================
@@ -5588,6 +5589,259 @@
     // Initial Render
     render();
     if (_importedFromLink) showToast("Synced weekly meal plan loaded!");
+
+    // =========================================================================
+    // 8B. REAL-TIME MULTI-DEVICE SYNC & HOUSEHOLD SHARING UI
+    // =========================================================================
+    function applyCloudPlanData(remote, meta = {}) {
+      if (!remote) return;
+      if (remote.weekStart && WEEK_START_ORDERS[remote.weekStart]) {
+        state.weekStart = remote.weekStart;
+      }
+      if (remote.profile) {
+        state.profile = {
+          ...structuredClone(DEFAULT_STATE.profile),
+          ...remote.profile,
+          you: { ...DEFAULT_STATE.profile.you, ...(remote.profile.you || {}) },
+          him: { ...DEFAULT_STATE.profile.him, ...(remote.profile.him || {}) },
+          appliances: { ...DEFAULT_STATE.profile.appliances, ...(remote.profile.appliances || {}) }
+        };
+      }
+      if (Array.isArray(remote.customRecipes)) {
+        state.customRecipes = remote.customRecipes;
+      }
+      syncRecipeRegistry();
+      if (Array.isArray(remote.favorites)) {
+        state.favorites = remote.favorites;
+      }
+      if (remote.checkedShopping && typeof remote.checkedShopping === 'object') {
+        state.checkedShopping = remote.checkedShopping;
+      }
+      if (Array.isArray(remote.week) && remote.week.length === 7) {
+        state.week = remote.week;
+        sanitizeWeekRecipes(true);
+      }
+      if (!getOrderedDayIndices().includes(state.selectedDay)) {
+        state.selectedDay = getOrderedDayIndices()[0];
+      }
+      lastPersistedHash = getPersistedFingerprint();
+      render();
+      if (meta.fromOtherDevice && hasHydratedCloudOnce) {
+        showToast('Updated live from another device!');
+      }
+      hasHydratedCloudOnce = true;
+    }
+
+    let hasHydratedCloudOnce = false;
+    let cloudSyncModalOpen = false;
+
+    function renderCloudControls(cs) {
+      const box = document.getElementById('cloud-sync-controls');
+      const banner = document.getElementById('cloud-sync-banner');
+      if (!box) return;
+
+      if (!cs || !cs.user) {
+        box.innerHTML = `
+          <button id="btn-google-signin" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--card)] border border-primary-soft text-[var(--primary)] text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-xs" title="Sign in with Google to sync changes in real time across all your devices">
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            Sign in with Google
+          </button>
+        `;
+      } else {
+        const shortName = (cs.user.displayName || cs.user.email || 'Synced').split(' ')[0];
+        const dotColor = cs.status === 'error' ? 'var(--error)' : cs.status === 'saving' || cs.status === 'connecting' ? 'var(--warning)' : 'var(--success)';
+        const statusLabel = cs.status === 'saving' ? 'Saving...' : cs.status === 'connecting' ? 'Syncing...' : cs.status === 'error' ? 'Sync Retry' : 'Live Sync';
+        const membersCount = Math.max(1, (cs.memberIds || []).length);
+        box.innerHTML = `
+          <button id="btn-open-sync-modal" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] text-xs font-bold transition-colors cursor-pointer" title="Live cross-device sync &amp; household sharing">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${dotColor}"></span>
+            <span>${escapeHtml(statusLabel)}</span>
+            <span class="text-[var(--muted-foreground)] font-medium">• ${escapeHtml(shortName)}${membersCount > 1 ? ` (${membersCount})` : ''}</span>
+          </button>
+        `;
+      }
+
+      if (banner) {
+        const parts = [];
+        if (cs?.authBanner) {
+          parts.push(`
+            <div role="alert" class="p-3 rounded-xl tint-warning border border-[var(--warning)]/40 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>${escapeHtml(cs.authBanner.message)}</span>
+              ${cs.authBanner.standaloneUrl ? `
+                <a href="${escapeHtml(cs.authBanner.standaloneUrl)}" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] font-bold whitespace-nowrap">
+                  Open in Browser to Sign In
+                </a>
+              ` : ''}
+            </div>
+          `);
+        }
+        if (cs?.pendingInvites?.length) {
+          cs.pendingInvites.forEach(inv => {
+            parts.push(`
+              <div class="p-3 rounded-xl tint-success border border-success-soft flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span><strong>Household Invite!</strong> Your partner shared their weekly meal plan &amp; shopping list with you.</span>
+                <button data-accept-invite="${escapeHtml(inv.id)}" class="px-3 py-1.5 rounded-lg bg-[var(--success)] text-white font-bold cursor-pointer">
+                  Join Live Plan
+                </button>
+              </div>
+            `);
+          });
+        }
+        if (parts.length) {
+          banner.innerHTML = `<div class="space-y-2">${parts.join('')}</div>`;
+          banner.classList.remove('hidden');
+        } else {
+          banner.innerHTML = '';
+          banner.classList.add('hidden');
+        }
+      }
+
+      if (cloudSyncModalOpen) openCloudSyncModal();
+    }
+
+    function openCloudSyncModal() {
+      const cs = window.WhimsyCloud ? window.WhimsyCloud.getStatus() : null;
+      const modal = document.getElementById('recipe-modal');
+      const card = document.getElementById('recipe-modal-card');
+      if (!modal || !card || !cs?.user) return;
+      cloudSyncModalOpen = true;
+
+      const invitedList = (cs.invitedEmails || []).map(em => `
+        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-xs">
+          <span class="font-medium">${escapeHtml(em)}</span>
+          ${cs.isOwner ? `<button data-remove-invite="${escapeHtml(em)}" class="text-[var(--muted-foreground)] hover:text-[var(--error)] font-bold cursor-pointer">Remove</button>` : ''}
+        </div>
+      `).join('');
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-3 pb-3 border-b border-[var(--border)]">
+          <div>
+            <h2 id="modal-title" class="text-base sm:text-lg font-bold">Live Sync &amp; Household Sharing</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Signed in as <strong>${escapeHtml(cs.user.email || cs.user.displayName)}</strong></p>
+          </div>
+          <button id="btn-close-modal" class="px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-bold cursor-pointer">Close</button>
+        </div>
+
+        <div class="space-y-4 text-xs sm:text-sm">
+          <div class="p-3.5 rounded-xl tint-success border border-success-soft space-y-1">
+            <div class="font-bold text-[var(--success)]">● Real-time sync is active</div>
+            <p class="text-xs text-[var(--foreground)]">
+              Every meal pick, moved day, custom craving, and grocery checkmark updates live on every device signed into your account (${Math.max(1, (cs.memberIds || []).length)} connected household member${(cs.memberIds || []).length > 1 ? 's' : ''}).
+            </p>
+          </div>
+
+          ${cs.isOwner ? `
+            <div class="space-y-2.5">
+              <div class="font-bold">Share live plan with your partner</div>
+              <p class="text-xs text-[var(--muted-foreground)]">
+                Add their Google email below. When they open Whisk &amp; Whimsy on their phone and sign in, they'll see a 1-tap button to join your live weekly menu &amp; grocery list.
+              </p>
+              <form id="form-invite-partner" class="flex items-center gap-2">
+                <input id="input-partner-email" type="email" required placeholder="partner@gmail.com" class="flex-1 px-3 py-2 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs sm:text-sm focus:outline-none focus:border-[var(--primary)]" />
+                <button type="submit" class="px-3.5 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold cursor-pointer whitespace-nowrap">Invite</button>
+              </form>
+              ${invitedList ? `<div class="space-y-1.5 pt-1">${invitedList}</div>` : ''}
+            </div>
+          ` : `
+            <p class="text-xs text-[var(--muted-foreground)]">You're connected to a shared household meal plan. Any changes you make sync live for both of you.</p>
+          `}
+
+          <div class="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2">
+            <span class="text-xs text-[var(--muted-foreground)]">Want to switch accounts?</span>
+            <button id="btn-google-signout" class="px-3 py-1.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:text-[var(--error)] text-xs font-bold cursor-pointer">
+              Sign Out
+            </button>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    const _origCloseRecipeModal = closeRecipeModal;
+    closeRecipeModal = function () {
+      cloudSyncModalOpen = false;
+      _origCloseRecipeModal();
+    };
+
+    document.addEventListener('click', async e => {
+      const t = e.target;
+      if (t.closest('#btn-google-signin')) {
+        if (window.WhimsyCloud) {
+          const u = await window.WhimsyCloud.signIn();
+          if (u) showToast(`Signed in as ${u.displayName || u.email} — live sync on!`);
+        }
+        return;
+      }
+      if (t.closest('#btn-open-sync-modal')) {
+        openCloudSyncModal();
+        return;
+      }
+      if (t.closest('#btn-google-signout')) {
+        closeRecipeModal();
+        if (window.WhimsyCloud) {
+          await window.WhimsyCloud.signOut();
+          showToast('Signed out.');
+        }
+        return;
+      }
+      const remInv = t.closest('[data-remove-invite]');
+      if (remInv && window.WhimsyCloud) {
+        try {
+          await window.WhimsyCloud.removeInvite(remInv.dataset.removeInvite);
+          showToast('Removed partner invite.');
+          openCloudSyncModal();
+        } catch (err) {
+          showToast(err?.message || 'Could not remove invite.');
+        }
+        return;
+      }
+      const accInv = t.closest('[data-accept-invite]');
+      if (accInv && window.WhimsyCloud) {
+        try {
+          await window.WhimsyCloud.acceptInvite(accInv.dataset.acceptInvite);
+          showToast('Joined live household meal plan!');
+        } catch (err) {
+          showToast(err?.message || 'Could not join shared plan.');
+        }
+        return;
+      }
+    });
+
+    document.addEventListener('submit', async e => {
+      if (e.target && e.target.id === 'form-invite-partner') {
+        e.preventDefault();
+        const inp = document.getElementById('input-partner-email');
+        const email = inp ? inp.value.trim() : '';
+        if (!email || !window.WhimsyCloud) return;
+        try {
+          await window.WhimsyCloud.invitePartner(email);
+          if (inp) inp.value = '';
+          showToast(`Invited ${email} to your live meal plan!`);
+          openCloudSyncModal();
+        } catch (err) {
+          showToast(err?.message || 'Could not send invite.');
+        }
+      }
+    });
+
+    function bootCloudSync() {
+      if (!window.WhimsyCloud) return;
+      window.WhimsyCloud.init({
+        getState: () => state,
+        onRemoteUpdate: (remote, meta) => applyCloudPlanData(remote, meta),
+        onStatusChange: (cs) => renderCloudControls(cs)
+      });
+      renderCloudControls(window.WhimsyCloud.getStatus());
+    }
+
+    if (window.WhimsyCloud) bootCloudSync();
+    else window.addEventListener('whimsy-cloud-ready', bootCloudSync, { once: true });
 
     // =========================================================================
     // 9. PWA INSTALLATION & SERVICE WORKER (Android, iOS & Desktop)

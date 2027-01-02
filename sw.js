@@ -1,7 +1,8 @@
-const CACHE_NAME = 'whisk-whimsy-v3';
+const CACHE_NAME = 'whisk-whimsy-v4';
 const APP_SHELL = [
   './',
   './index.html',
+  './dist/firebase-sync.js',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',
@@ -33,27 +34,36 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
 
-  // Never intercept live external recipe API searches
-  if (url.hostname.includes('themealdb.com')) return;
+  // Never intercept live external APIs or auth/realtime channels
+  if (
+    url.hostname.includes('themealdb.com') ||
+    url.hostname.includes('googleapis.com') ||
+    url.hostname.includes('firebaseapp.com') ||
+    url.hostname.includes('gstatic.com') && !url.hostname.includes('fonts.gstatic.com')
+  ) {
+    return;
+  }
 
-  // Network-first for HTML navigations so GitHub Pages updates appear immediately,
-  // falling back to cached app shell when offline (e.g. in the grocery store!)
-  if (req.mode === 'navigate' || (url.origin === self.location.origin && url.pathname.endsWith('.html'))) {
+  // Network-first for HTML navigations & main app bundle so updates appear immediately
+  if (
+    req.mode === 'navigate' ||
+    (url.origin === self.location.origin && (url.pathname.endsWith('.html') || url.pathname.endsWith('/dist/firebase-sync.js')))
+  ) {
     event.respondWith(
       fetch(req)
         .then(res => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put('./index.html', copy));
+            caches.open(CACHE_NAME).then(c => c.put(req, copy));
           }
           return res;
         })
-        .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
+        .catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
     );
     return;
   }
 
-  // Stale-while-revalidate for local assets, Tailwind CDN, and Google Fonts
+  // Stale-while-revalidate for icons, manifest, Tailwind CDN, and Google Fonts
   const isSameOrigin = url.origin === self.location.origin;
   const isStaticCdn = url.hostname === 'cdn.tailwindcss.com' || url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com');
   if (isSameOrigin || isStaticCdn) {

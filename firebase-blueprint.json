@@ -1,0 +1,92 @@
+{
+  "entities": {
+    "MealPlan": {
+      "title": "Household Weekly Meal Plan",
+      "description": "Synced weekly savory meal plan, dual macro targets, favorites, custom craving recipes, and live grocery list checkmarks.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the plan owner (immutable).",
+          "maxLength": 128
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "Unique list of Firebase Auth UIDs who can view and edit this meal plan in real time (max 5).",
+          "maxItems": 5
+        },
+        "invitedEmails": {
+          "type": "array",
+          "description": "Unique list of verified email addresses invited by the owner to share this meal plan (max 5).",
+          "maxItems": 5
+        },
+        "weekStart": {
+          "type": "string",
+          "description": "Preferred start day of the planning week (fri, sat, or mon).",
+          "pattern": "^(fri|sat|mon)$",
+          "maxLength": 3
+        },
+        "profileJson": {
+          "type": "string",
+          "description": "JSON-serialized dual profile targets and kitchen appliance preferences.",
+          "maxLength": 4000
+        },
+        "weekJson": {
+          "type": "string",
+          "description": "JSON-serialized 7-day meal proposals, picks, and leftover flags.",
+          "maxLength": 16000
+        },
+        "favoritesJson": {
+          "type": "string",
+          "description": "JSON-serialized saved favorite recipe IDs.",
+          "maxLength": 8000
+        },
+        "checkedShoppingJson": {
+          "type": "string",
+          "description": "JSON-serialized grocery checklist completion map.",
+          "maxLength": 12000
+        },
+        "customRecipesJson": {
+          "type": "string",
+          "description": "JSON-serialized custom craving recipes saved by the household.",
+          "maxLength": 60000
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the last signed-in member who updated the plan.",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "memberIds",
+        "invitedEmails",
+        "weekStart",
+        "profileJson",
+        "weekJson",
+        "favoritesJson",
+        "checkedShoppingJson",
+        "customRecipesJson",
+        "updatedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/mealPlans/{planId}": {
+      "schema": "MealPlan",
+      "description": "Real-time synced household meal plan documents scoped to ownerId, memberIds, and verified invitedEmails."
+    }
+  }
+}

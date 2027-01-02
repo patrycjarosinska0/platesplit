@@ -1,0 +1,17 @@
+{
+  "name": "whisk-and-whimsy",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Whisk & Whimsy — No-scale savory high-protein weekly meal planner for two with real-time cross-device sync.",
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "firebase": "^11.6.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
