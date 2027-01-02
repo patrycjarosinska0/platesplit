@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c026d3"/>
+      <stop offset="52%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+    <linearGradient id="bowl" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fffaf5"/>
+      <stop offset="100%" stop-color="#fde6f3"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#0d9488"/>
+    </linearGradient>
+    <clipPath id="icon-clip">
+      <rect width="512" height="512" rx="116"/>
+    </clipPath>
+  </defs>
+
+  <!-- Vibrant whimsical gradient background -->
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+
+  <!-- Subtle dreamy glow circles -->
+  <g clip-path="url(#icon-clip)">
+    <circle cx="110" cy="108" r="88" fill="#ffffff" opacity="0.12"/>
+    <circle cx="420" cy="410" r="96" fill="#fde047" opacity="0.16"/>
+  </g>
+
+  <!-- Whimsical tilted whisk peeking out on the right -->
+  <g transform="translate(318 192) rotate(32)">
+    <!-- Handle -->
+    <rect x="-11" y="-118" width="22" height="86" rx="11" fill="#fef08a"/>
+    <rect x="-7" y="-108" width="6" height="66" rx="3" fill="#ffffff" opacity="0.45"/>
+    <!-- Wire loops -->
+    <ellipse cx="0" cy="10" rx="36" ry="52" fill="none" stroke="#fffaf5" stroke-width="10"/>
+    <ellipse cx="0" cy="10" rx="18" ry="52" fill="none" stroke="#fffaf5" stroke-width="9"/>
+    <line x1="0" y1="-42" x2="0" y2="62" stroke="#fffaf5" stroke-width="9" stroke-linecap="round"/>
+  </g>
+
+  <!-- Playful swirling steam -->
+  <path d="M188 186 C172 162, 206 142, 190 116" fill="none" stroke="#fffaf5" stroke-width="14" stroke-linecap="round" opacity="0.92"/>
+  <path d="M244 176 C228 150, 262 128, 246 102" fill="none" stroke="#fef08a" stroke-width="14" stroke-linecap="round" opacity="0.95"/>
+
+  <!-- Cute mint herb leaf -->
+  <path d="M158 242 C136 202, 186 178, 224 214 C202 246, 174 252, 158 242 Z" fill="url(#mint)"/>
+  <path d="M162 238 C178 224, 198 216, 214 214" fill="none" stroke="#ecfdf5" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- Cozy cream bowl / pot -->
+  <path d="M104 250 L408 250 C408 348, 344 406, 256 406 C168 406, 104 348, 104 250 Z" fill="url(#bowl)"/>
+  <!-- Bowl rim pill -->
+  <rect x="88" y="230" width="336" height="32" rx="16" fill="#ffffff"/>
+  <!-- Cute decorative stripe on bowl -->
+  <path d="M126 300 Q256 322 386 300" fill="none" stroke="#f472b6" stroke-width="12" stroke-linecap="round" opacity="0.55"/>
+  <!-- Bowl foot -->
+  <rect x="192" y="394" width="128" height="22" rx="11" fill="#f5d0fe"/>
+
+  <!-- Whimsical 4-point sparkles -->
+  <path d="M124 128 L132 150 L154 158 L132 166 L124 188 L116 166 L94 158 L116 150 Z" fill="#fef08a"/>
+  <path d="M396 296 L402 310 L416 316 L402 322 L396 336 L390 322 L376 316 L390 310 Z" fill="#fef08a"/>
+  <circle cx="386" cy="118" r="9" fill="#ffffff" opacity="0.88"/>
+  <circle cx="116" cy="368" r="7" fill="#fef08a" opacity="0.9"/>
+</svg>
