@@ -197,6 +197,47 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  // ---- One-tap recovery for any plan saved earlier in /mealPlans ----
+  if (pathname === '/api/recover-legacy' && req.method === 'GET') {
+    try {
+      const snap = await db.collection('mealPlans').limit(10).get();
+      let best = null;
+      let bestMeals = 0;
+      let bestUpdated = 0;
+      snap.forEach(docSnap => {
+        const d = docSnap.data();
+        if (!d || !d.weekJson) return;
+        try {
+          const wk = JSON.parse(d.weekJson);
+          if (!Array.isArray(wk)) return;
+          const cnt = wk.reduce((s, day) => s + (day?.pickedMain ? 1 : 0) + (day?.pickedQuick ? 1 : 0), 0);
+          const upd = d.updatedAt && typeof d.updatedAt.toMillis === 'function' ? d.updatedAt.toMillis() : 0;
+          if (cnt > 0 && (cnt > bestMeals || (cnt === bestMeals && upd > bestUpdated))) {
+            bestMeals = cnt;
+            bestUpdated = upd;
+            best = {
+              weekStart: d.weekStart || 'fri',
+              profileJson: d.profileJson || '{}',
+              weekJson: d.weekJson || '[]',
+              favoritesJson: d.favoritesJson || (Array.isArray(d.favorites) ? JSON.stringify(d.favorites) : '[]'),
+              checkedShoppingJson: d.checkedShoppingJson || '{}',
+              customRecipesJson: d.customRecipesJson || '[]'
+            };
+          }
+        } catch {}
+      });
+      if (best) {
+        sendJson(res, 200, { found: true, mealCount: bestMeals, data: best });
+      } else {
+        sendJson(res, 200, { found: false });
+      }
+    } catch (err) {
+      console.error('Legacy recovery lookup failed:', err?.message || err);
+      sendJson(res, 200, { found: false });
+    }
+    return;
+  }
+
   // ---- Real-Time Household Sync API (Firestore Admin SDK + SSE) ----
   const streamMatch = pathname.match(/^\/api\/household\/([a-z0-9]+)\/stream$/);
   if (streamMatch && req.method === 'GET') {

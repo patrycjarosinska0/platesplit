@@ -2551,19 +2551,24 @@
     }
 
     // Cross-device URL hash sync (#sync=<base64url>)
-    function encodeSyncPayload() {
+    function encodeSyncPayloadFrom(src) {
       const payload = {
-        p: state.profile,
-        w: state.week,
-        ws: state.weekStart,
-        f: state.favorites,
-        c: state.customRecipes
+        p: src.profile,
+        w: src.week,
+        ws: src.weekStart,
+        f: src.favorites,
+        c: src.customRecipes,
+        s: src.checkedShopping || {}
       };
       const json = JSON.stringify(payload);
       const bytes = new TextEncoder().encode(json);
       let bin = "";
       bytes.forEach(b => bin += String.fromCharCode(b));
       return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function encodeSyncPayload() {
+      return encodeSyncPayloadFrom(state);
     }
 
     function tryImportFromHash() {
@@ -2592,8 +2597,8 @@
             state.customRecipes = parsed.c;
             syncRecipeRegistry();
           }
-          state.checkedShopping = {};
-          saveState();
+          state.checkedShopping = (parsed.s && typeof parsed.s === 'object') ? parsed.s : {};
+          lastPersistedHash = getPersistedFingerprint();
           history.replaceState(null, "", window.location.pathname + window.location.search);
           return true;
         }
@@ -6221,7 +6226,113 @@
       } catch {}
     }
 
+    let pendingImportSync = !!_importedFromLink;
+    let recoveredLegacyCloud = null;
+    let recoveredLegacyLocal = null;
+
+    function countPickedMealsInWeek(wk) {
+      if (!Array.isArray(wk)) return 0;
+      return wk.reduce((sum, d) => sum + (d?.pickedMain ? 1 : 0) + (d?.pickedQuick ? 1 : 0), 0);
+    }
+
+    function readLegacyLocalPlan() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Array.isArray(parsed.week) || parsed.week.length !== 7) return null;
+        const mealCount = countPickedMealsInWeek(parsed.week);
+        if (mealCount <= 0) return null;
+        return { parsed, mealCount };
+      } catch {
+        return null;
+      }
+    }
+
+    function renderRecoveryBanner() {
+      const banner = document.getElementById('cloud-sync-banner');
+      if (!banner) return;
+      const isGithubPages = window.location.hostname === 'patrycjarosinska0.github.io';
+      const isOldRunApp = window.location.hostname.endsWith('.run.app');
+      const currMeals = countPickedMealsInWeek(state.week);
+      const cards = [];
+
+      if (recoveredLegacyLocal) {
+        if (isGithubPages || isOldRunApp) {
+          const transferUrl = `https://whisk-and-whimsy.cloud.run/#sync=${encodeSyncPayloadFrom(recoveredLegacyLocal.parsed)}`;
+          cards.push(`
+            <div class="p-3.5 rounded-xl tint-success border border-success-soft flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm">
+              <div>
+                <strong class="text-[var(--success)]">Znaleziono Twój zapisany tydzień (${recoveredLegacyLocal.mealCount} posiłków)!</strong>
+                <span class="text-[var(--foreground)]"> Przenieś go 1 kliknięciem do nowej aplikacji z synchronizacją na żywo.</span>
+              </div>
+              <a href="${escapeHtml(transferUrl)}" class="px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold whitespace-nowrap hover:opacity-90">
+                Przenieś na whisk-and-whimsy.cloud.run →
+              </a>
+            </div>
+          `);
+        } else if (currMeals === 0) {
+          cards.push(`
+            <div class="p-3.5 rounded-xl tint-success border border-success-soft flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm">
+              <div>
+                <strong class="text-[var(--success)]">Znaleziono Twój zapisany tydzień z tego urządzenia (${recoveredLegacyLocal.mealCount} posiłków)!</strong>
+              </div>
+              <button id="btn-restore-legacy-local" class="px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold whitespace-nowrap cursor-pointer hover:opacity-90">
+                Przywróć ten tydzień
+              </button>
+            </div>
+          `);
+        }
+      }
+
+      if (!isGithubPages && recoveredLegacyCloud && currMeals === 0) {
+        cards.push(`
+          <div class="p-3.5 rounded-xl tint-primary border border-primary-soft flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm">
+            <div>
+              <strong class="text-[var(--primary)]">Znaleziono Twój wcześniejszy plan z chmury (${recoveredLegacyCloud.mealCount} posiłków)!</strong>
+            </div>
+            <button id="btn-restore-legacy-cloud" class="px-3.5 py-2 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-bold whitespace-nowrap cursor-pointer hover:opacity-90">
+              Przywróć ten tydzień
+            </button>
+          </div>
+        `);
+      }
+
+      if (cards.length) {
+        banner.innerHTML = `<div class="space-y-2">${cards.join('')}</div>`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.innerHTML = '';
+        banner.classList.add('hidden');
+      }
+    }
+
+    async function checkLegacyCloudRecovery() {
+      if (window.location.hostname === 'patrycjarosinska0.github.io') return;
+      try {
+        const res = await fetch('/api/recover-legacy', { cache: 'no-store' });
+        if (!res.ok) return;
+        const msg = await res.json();
+        if (msg.found && msg.data && msg.mealCount > 0) {
+          recoveredLegacyCloud = msg;
+          renderRecoveryBanner();
+        }
+      } catch {}
+    }
+
     function connectLiveStream() {
+      if (window.location.hostname === 'patrycjarosinska0.github.io') {
+        const box = document.getElementById('cloud-sync-controls');
+        if (box) {
+          box.innerHTML = `
+            <a href="https://whisk-and-whimsy.cloud.run" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl tint-primary text-[var(--primary)] border border-primary-soft text-xs font-bold">
+              Live App → whisk-and-whimsy.cloud.run
+            </a>
+          `;
+        }
+        return;
+      }
+
       if (liveEventSource) {
         try { liveEventSource.close(); } catch {}
         liveEventSource = null;
@@ -6239,6 +6350,14 @@
       es.addEventListener('sync', (ev) => {
         try {
           const msg = JSON.parse(ev.data);
+          // If the user just transferred a recovered plan via #sync=, immediately save it to this live room!
+          if (pendingImportSync) {
+            pendingImportSync = false;
+            hasHydratedLiveOnce = true;
+            pushStateToLiveRoom();
+            renderRecoveryBanner();
+            return;
+          }
           if (msg.exists && msg.data) {
             if (msg.data.updatedByClient === CLIENT_TAB_ID && hasHydratedLiveOnce) {
               liveSyncStatus = 'live';
@@ -6248,10 +6367,11 @@
             applyRemoteLiveData(msg.data);
             liveSyncStatus = 'live';
             renderLiveSyncControls();
+            renderRecoveryBanner();
           } else {
-            // Brand-new household link: save initial week right away so other devices opening this link see it!
             hasHydratedLiveOnce = true;
             pushStateToLiveRoom();
+            renderRecoveryBanner();
           }
         } catch {}
       });
@@ -6364,6 +6484,30 @@
         }
         return;
       }
+      if (t.closest('#btn-restore-legacy-local') && recoveredLegacyLocal) {
+        const src = recoveredLegacyLocal.parsed;
+        applyRemoteLiveData({
+          weekStart: src.weekStart || 'fri',
+          profileJson: JSON.stringify(src.profile || {}),
+          weekJson: JSON.stringify(src.week || []),
+          favoritesJson: JSON.stringify(src.favorites || []),
+          checkedShoppingJson: JSON.stringify(src.checkedShopping || {}),
+          customRecipesJson: JSON.stringify(src.customRecipes || [])
+        });
+        recoveredLegacyLocal = null;
+        pushStateToLiveRoom();
+        renderRecoveryBanner();
+        showToast('Przywrócono Twój zapisany tydzień i włączono synchronizację na żywo!');
+        return;
+      }
+      if (t.closest('#btn-restore-legacy-cloud') && recoveredLegacyCloud) {
+        applyRemoteLiveData(recoveredLegacyCloud.data);
+        recoveredLegacyCloud = null;
+        pushStateToLiveRoom();
+        renderRecoveryBanner();
+        showToast('Przywrócono Twój wcześniejszy plan z chmury!');
+        return;
+      }
     });
 
     document.addEventListener('submit', e => {
@@ -6375,13 +6519,16 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && window.location.hostname !== 'patrycjarosinska0.github.io') {
         fetchLatestFromLiveRoom();
       }
     });
 
+    recoveredLegacyLocal = readLegacyLocalPlan();
     renderLiveSyncControls();
+    renderRecoveryBanner();
     connectLiveStream();
+    checkLegacyCloudRecovery();
 
     // =========================================================================
     // 9. PWA INSTALLATION & SERVICE WORKER (Android, iOS & Desktop)

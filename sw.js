@@ -1,4 +1,4 @@
-const CACHE_NAME = 'whisk-whimsy-v6';
+const CACHE_NAME = 'whisk-whimsy-v7';
 const APP_SHELL = [
   './',
   './index.html',
