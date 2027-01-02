@@ -1,8 +1,7 @@
-const CACHE_NAME = 'whisk-whimsy-v5';
+const CACHE_NAME = 'whisk-whimsy-v6';
 const APP_SHELL = [
   './',
   './index.html',
-  './dist/firebase-sync.js',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',
@@ -34,31 +33,26 @@ self.addEventListener('fetch', event => {
 
   const url = new URL(req.url);
 
-  // Never intercept live external APIs or auth/realtime channels
+  // Never intercept live sync API, SSE streams, or external recipe search
   if (
-    url.hostname.includes('themealdb.com') ||
-    url.hostname.includes('googleapis.com') ||
-    url.hostname.includes('firebaseapp.com') ||
-    url.hostname.includes('gstatic.com') && !url.hostname.includes('fonts.gstatic.com')
+    url.pathname.startsWith('/api/') ||
+    url.hostname.includes('themealdb.com')
   ) {
     return;
   }
 
-  // Network-first for HTML navigations & main app bundle so updates appear immediately
-  if (
-    req.mode === 'navigate' ||
-    (url.origin === self.location.origin && (url.pathname.endsWith('.html') || url.pathname.endsWith('/dist/firebase-sync.js')))
-  ) {
+  // Network-first for HTML navigations so updates appear immediately
+  if (req.mode === 'navigate' || (url.origin === self.location.origin && url.pathname.endsWith('.html'))) {
     event.respondWith(
       fetch(req)
         .then(res => {
           if (res && res.ok) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, copy));
+            caches.open(CACHE_NAME).then(c => c.put('./index.html', copy));
           }
           return res;
         })
-        .catch(() => caches.match(req).then(r => r || caches.match('./index.html')))
+        .catch(() => caches.match('./index.html').then(r => r || caches.match('./')))
     );
     return;
   }

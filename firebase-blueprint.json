@@ -1,25 +1,10 @@
 {
   "entities": {
-    "MealPlan": {
-      "title": "Household Weekly Meal Plan",
-      "description": "Synced weekly savory meal plan, dual macro targets, favorites, custom craving recipes, and live grocery list checkmarks.",
+    "HouseholdPlan": {
+      "title": "Shared Household Weekly Meal Plan",
+      "description": "Server-managed real-time synced weekly savory meal plan, dual macro targets, favorites, custom craving recipes, and live grocery list checkmarks keyed by an unguessable shared household link.",
       "type": "object",
       "properties": {
-        "ownerId": {
-          "type": "string",
-          "description": "Firebase Auth UID of the plan owner (immutable).",
-          "maxLength": 128
-        },
-        "memberIds": {
-          "type": "array",
-          "description": "Unique list of Firebase Auth UIDs who can view and edit this meal plan in real time (max 5).",
-          "maxItems": 5
-        },
-        "invitedEmails": {
-          "type": "array",
-          "description": "Unique list of verified email addresses invited by the owner to share this meal plan (max 5).",
-          "maxItems": 5
-        },
         "weekStart": {
           "type": "string",
           "description": "Preferred start day of the planning week (fri, sat, or mon).",
@@ -51,42 +36,39 @@
           "description": "JSON-serialized custom craving recipes saved by the household.",
           "maxLength": 60000
         },
-        "updatedBy": {
+        "updatedByClient": {
           "type": "string",
-          "description": "UID of the last signed-in member who updated the plan.",
-          "maxLength": 128
+          "description": "Ephemeral tab/device identifier of the last writer.",
+          "maxLength": 64
         },
         "createdAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Creation timestamp (immutable)."
+          "description": "Server creation timestamp."
         },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Last update timestamp."
+          "description": "Server last-update timestamp."
         }
       },
       "required": [
-        "ownerId",
-        "memberIds",
-        "invitedEmails",
         "weekStart",
         "profileJson",
         "weekJson",
         "favoritesJson",
         "checkedShoppingJson",
         "customRecipesJson",
-        "updatedBy",
+        "updatedByClient",
         "createdAt",
         "updatedAt"
       ]
     }
   },
   "firestore": {
-    "/mealPlans/{planId}": {
-      "schema": "MealPlan",
-      "description": "Real-time synced household meal plan documents scoped to ownerId, memberIds, and verified invitedEmails."
+    "/households/{householdId}": {
+      "schema": "HouseholdPlan",
+      "description": "Server-owned (Admin SDK only; browser rules deny all) real-time household meal plans accessed via secret shared link."
     }
   }
 }

@@ -17,5 +17,3 @@ README.md
 firestore.rules
 firebase-blueprint.json
 .firebaserc
-src/
-scripts/

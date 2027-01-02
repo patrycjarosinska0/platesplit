@@ -1,182 +1,26 @@
 rules_version = '2';
 
 // Assumed Data Model:
-// Collection mealPlans (ID: owner Firebase Auth UID) -> fields:
-//   ownerId: string (required, immutable, 1..128 chars, == request.auth.uid on create)
-//   memberIds: list<string> (required, unique, 1..5 items, each 1..128 char string, must include ownerId; [request.auth.uid] on create)
-//   invitedEmails: list<string> (required, unique, 0..5 items, each valid email string <= 320 chars; [] on create)
+// Collection households (ID: 12..32 char cryptographically random room key) -> fields:
 //   weekStart: string (required, enum 'fri' | 'sat' | 'mon')
 //   profileJson: string (required, size <= 4000)
 //   weekJson: string (required, size <= 16000)
 //   favoritesJson: string (required, size <= 8000)
 //   checkedShoppingJson: string (required, size <= 12000)
 //   customRecipesJson: string (required, size <= 60000)
-//   updatedBy: string (required, 1..128 chars, == request.auth.uid on owner/member writes)
-//   createdAt: timestamp (required, immutable, == request.time on create)
-//   updatedAt: timestamp (required, == request.time on create and owner/member content updates)
+//   updatedByClient: string (required, size <= 64)
+//   createdAt: timestamp (required, immutable)
+//   updatedAt: timestamp (required)
 //
 // Access Matrix:
-// Collection mealPlans:
-//   get: owner (including own non-existent planId == request.auth.uid), member in memberIds, or verified lowercased email in invitedEmails
-//   list: owner (ownerId == request.auth.uid), member in memberIds, or verified lowercased email in invitedEmails
-//   create: authenticated owner only (planId == request.auth.uid, ownerId == request.auth.uid, memberIds == [request.auth.uid], invitedEmails == [], createdAt == request.time, updatedAt == request.time)
-//   update:
-//     - owner: may update plan fields, invitedEmails, and remove existing non-owner members (memberIds subset of existing memberIds; ownerId/createdAt immutable; updatedAt == request.time)
-//     - member (non-owner): may update plan fields only (ownerId, createdAt, memberIds, invitedEmails immutable; updatedAt == request.time)
-//     - verified invited user (not yet a member): may append ONLY their own UID to memberIds
-//     - non-owner member: may remove ONLY their own UID from memberIds
-//   delete: owner only (resource.data.ownerId == request.auth.uid)
+// Collection households -> server-owned via Firebase Admin SDK in server.js only.
+//   get/list/create/update/delete from client SDKs: denied (allow read, write: if false).
+// All other paths -> denied by default.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-
-    function hasVerifiedEmail() {
-      return isAuthenticated()
-        && request.auth.token.get('email_verified', false) == true
-        && 'email' in request.auth.token
-        && request.auth.token.email is string;
-    }
-
-    function areImmutableFieldsUnchanged(fields) {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
-    }
-
-    function isValidUidStr(val) {
-      return val is string && val.size() > 0 && val.size() <= 128;
-    }
-
-    function isValidEmailStr(val) {
-      return val is string
-        && val.size() >= 3
-        && val.size() <= 320
-        && val.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
-    }
-
-    function isValidMemberList(arr) {
-      return arr is list
-        && arr.size() >= 1
-        && arr.size() <= 5
-        && arr.toSet().size() == arr.size()
-        && (arr.size() < 1 || isValidUidStr(arr[0]))
-        && (arr.size() < 2 || isValidUidStr(arr[1]))
-        && (arr.size() < 3 || isValidUidStr(arr[2]))
-        && (arr.size() < 4 || isValidUidStr(arr[3]))
-        && (arr.size() < 5 || isValidUidStr(arr[4]));
-    }
-
-    function isValidInvitedEmailList(arr) {
-      return arr is list
-        && arr.size() <= 5
-        && arr.toSet().size() == arr.size()
-        && (arr.size() < 1 || isValidEmailStr(arr[0]))
-        && (arr.size() < 2 || isValidEmailStr(arr[1]))
-        && (arr.size() < 3 || isValidEmailStr(arr[2]))
-        && (arr.size() < 4 || isValidEmailStr(arr[3]))
-        && (arr.size() < 5 || isValidEmailStr(arr[4]));
-    }
-
-    function isValidMealPlan(data) {
-      return data.keys().hasAll([
-          'ownerId', 'memberIds', 'invitedEmails', 'weekStart',
-          'profileJson', 'weekJson', 'favoritesJson',
-          'checkedShoppingJson', 'customRecipesJson',
-          'updatedBy', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'ownerId', 'memberIds', 'invitedEmails', 'weekStart',
-          'profileJson', 'weekJson', 'favoritesJson',
-          'checkedShoppingJson', 'customRecipesJson',
-          'updatedBy', 'createdAt', 'updatedAt'
-        ])
-        && isValidUidStr(data.ownerId)
-        && isValidMemberList(data.memberIds)
-        && data.ownerId in data.memberIds
-        && isValidInvitedEmailList(data.invitedEmails)
-        && data.weekStart is string
-        && data.weekStart in ['fri', 'sat', 'mon']
-        && data.profileJson is string
-        && data.profileJson.size() <= 4000
-        && data.weekJson is string
-        && data.weekJson.size() <= 16000
-        && data.favoritesJson is string
-        && data.favoritesJson.size() <= 8000
-        && data.checkedShoppingJson is string
-        && data.checkedShoppingJson.size() <= 12000
-        && data.customRecipesJson is string
-        && data.customRecipesJson.size() <= 60000
-        && isValidUidStr(data.updatedBy)
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
-    }
-
-    function isPlanReader(data) {
-      return data.ownerId == request.auth.uid
-        || request.auth.uid in data.memberIds
-        || (hasVerifiedEmail()
-            && request.auth.token.email.lower() in data.invitedEmails);
-    }
-
-    function isInvitedJoin() {
-      return hasVerifiedEmail()
-        && request.auth.token.email.lower() in resource.data.invitedEmails
-        && !(request.auth.uid in resource.data.memberIds)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
-        && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
-        && request.resource.data.memberIds.size() == request.resource.data.memberIds.toSet().size()
-        && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().union([request.auth.uid].toSet());
-    }
-
-    function isMemberLeave() {
-      return request.auth.uid in resource.data.memberIds
-        && resource.data.ownerId != request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
-        && request.resource.data.memberIds.size() == resource.data.memberIds.size() - 1
-        && request.resource.data.memberIds.size() == request.resource.data.memberIds.toSet().size()
-        && request.resource.data.memberIds.toSet() == resource.data.memberIds.toSet().difference([request.auth.uid].toSet());
-    }
-
-    function isOwnerUpdate() {
-      return resource.data.ownerId == request.auth.uid
-        && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.updatedAt == request.time
-        && request.resource.data.memberIds.toSet().hasOnly(resource.data.memberIds.toSet());
-    }
-
-    function isMemberContentUpdate() {
-      return request.auth.uid in resource.data.memberIds
-        && resource.data.ownerId != request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'memberIds', 'invitedEmails'])
-        && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.updatedAt == request.time;
-    }
-
-    match /mealPlans/{planId} {
-      allow get: if isAuthenticated()
-        && (planId == request.auth.uid || (resource != null && isPlanReader(resource.data)));
-
-      allow list: if isAuthenticated()
-        && isPlanReader(resource.data);
-
-      allow create: if isAuthenticated()
-        && planId == request.auth.uid
-        && isValidMealPlan(request.resource.data)
-        && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.memberIds == [request.auth.uid]
-        && request.resource.data.invitedEmails.size() == 0
-        && request.resource.data.updatedBy == request.auth.uid
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
-
-      allow update: if isAuthenticated()
-        && isValidMealPlan(request.resource.data)
-        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
-        && (isOwnerUpdate() || isMemberContentUpdate() || isInvitedJoin() || isMemberLeave());
-
-      allow delete: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid;
+    match /households/{householdId} {
+      allow read, write: if false;
     }
   }
 }
