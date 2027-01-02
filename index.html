@@ -2506,6 +2506,12 @@
       return pos > 0 ? order[pos - 1] : null;
     }
 
+    function getNextPlannedDayIndex(dayIdx) {
+      const order = getOrderedDayIndices();
+      const pos = order.indexOf(dayIdx);
+      return (pos >= 0 && pos < order.length - 1) ? order[pos + 1] : null;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -2547,6 +2553,7 @@
     }
 
     let state = loadState();
+    let openDayPickerKey = null;
     syncRecipeRegistry();
 
     function saveState() {
@@ -2747,17 +2754,16 @@
       });
     }
 
-    function pickThreeVaried(pool, recentlyUsedIds, preferDifferentCuisines = true, includeSimpleQuick = false) {
-      let candidates = pool.filter(r => !recentlyUsedIds.has(r.id));
-      if (candidates.length < 3) candidates = [...pool];
-
-      const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+    function pickThreeVaried(pool, excludeIds, preferDifferentCuisines = true, includeSimpleQuick = false, hardExcludeIds = new Set()) {
+      const fresh = pool.filter(r => !excludeIds.has(r.id) && !hardExcludeIds.has(r.id)).sort(() => Math.random() - 0.5);
+      const fallback = pool.filter(r => excludeIds.has(r.id) && !hardExcludeIds.has(r.id)).sort(() => Math.random() - 0.5);
+      const ordered = [...fresh, ...fallback];
       const chosen = [];
       const usedCuisines = new Set();
 
-      // For 2nd/Quick meals, guarantee at least 1 ultra-simple fridge-staple option!
+      // For 2nd/Quick meals, guarantee at least 1 ultra-simple fridge-staple option (preferring fresh)!
       if (includeSimpleQuick) {
-        const simpleOpt = shuffled.find(r => r.simple);
+        const simpleOpt = fresh.find(r => r.simple) || fallback.find(r => r.simple);
         if (simpleOpt) {
           chosen.push(simpleOpt);
           usedCuisines.add(simpleOpt.cuisine);
@@ -2765,7 +2771,7 @@
       }
 
       if (preferDifferentCuisines) {
-        for (const r of shuffled) {
+        for (const r of fresh) {
           if (chosen.length === 3) break;
           if (!usedCuisines.has(r.cuisine) && !chosen.some(c => c.id === r.id)) {
             chosen.push(r);
@@ -2773,11 +2779,93 @@
           }
         }
       }
-      for (const r of shuffled) {
+      for (const r of ordered) {
         if (chosen.length === 3) break;
-        if (!chosen.some(c => c.id === r.id)) chosen.push(r);
+        if (!chosen.some(c => c.id === r.id)) {
+          chosen.push(r);
+          usedCuisines.add(r.cuisine);
+        }
       }
       return chosen.map(r => r.id);
+    }
+
+    function getPickedIdsAcrossWeek(slot, exceptDayIdx = -1) {
+      const set = new Set();
+      (state.week || []).forEach((d, idx) => {
+        if (!d || idx === exceptDayIdx) return;
+        const pid = slot === 'main' ? d.pickedMain : d.pickedQuick;
+        if (pid) set.add(pid);
+      });
+      return set;
+    }
+
+    function getShownIdsAcrossWeek(slot, exceptDayIdx = -1) {
+      const set = new Set();
+      (state.week || []).forEach((d, idx) => {
+        if (!d || idx === exceptDayIdx) return;
+        const opts = slot === 'main' ? (d.mainOptions || []) : (d.quickOptions || []);
+        opts.forEach(id => set.add(id));
+      });
+      return set;
+    }
+
+    function findFreshReplacement(slot, dayIdx, extraExclude = new Set(), preferSimple = false) {
+      const day = state.week[dayIdx];
+      const pool = getEligibleRecipes(slot).sort(() => Math.random() - 0.5);
+      const dayOpts = new Set(slot === 'main' ? (day?.mainOptions || []) : (day?.quickOptions || []));
+      const pickedElsewhere = getPickedIdsAcrossWeek(slot, dayIdx);
+      const shownElsewhere = getShownIdsAcrossWeek(slot, dayIdx);
+      const prevIdx = getPreviousPlannedDayIndex(dayIdx);
+      const nextIdx = getNextPlannedDayIndex(dayIdx);
+      const adjacentOpts = new Set([
+        ...(prevIdx !== null ? (slot === 'main' ? state.week[prevIdx]?.mainOptions || [] : state.week[prevIdx]?.quickOptions || []) : []),
+        ...(nextIdx !== null ? (slot === 'main' ? state.week[nextIdx]?.mainOptions || [] : state.week[nextIdx]?.quickOptions || []) : [])
+      ]);
+
+      const hardBlocked = r => dayOpts.has(r.id) || extraExclude.has(r.id) || pickedElsewhere.has(r.id);
+
+      // Priority 1: Not shown anywhere else in the week & not picked anywhere
+      let cand = pool.filter(r => !hardBlocked(r) && !shownElsewhere.has(r.id));
+      if (preferSimple && cand.some(r => r.simple)) return cand.find(r => r.simple).id;
+      if (cand.length) return cand[0].id;
+
+      // Priority 2: Not shown on adjacent days & not picked anywhere
+      cand = pool.filter(r => !hardBlocked(r) && !adjacentOpts.has(r.id));
+      if (preferSimple && cand.some(r => r.simple)) return cand.find(r => r.simple).id;
+      if (cand.length) return cand[0].id;
+
+      // Priority 3: Any eligible unpicked recipe not already on this day
+      cand = pool.filter(r => !hardBlocked(r));
+      if (cand.length) return cand[0].id;
+
+      return null;
+    }
+
+    function removePickedFromOtherDays(pickedDayIdx, slot, recipeId) {
+      if (!recipeId || !Array.isArray(state.week)) return;
+      const key = slot === 'main' ? 'mainOptions' : 'quickOptions';
+      const pickedKey = slot === 'main' ? 'pickedMain' : 'pickedQuick';
+
+      getOrderedDayIndices().forEach(otherIdx => {
+        if (otherIdx === pickedDayIdx) return;
+        const otherDay = state.week[otherIdx];
+        if (!otherDay) return;
+        // Keep if the user explicitly picked this dish on that day (e.g. leftovers)
+        if (otherDay[pickedKey] === recipeId) return;
+
+        const opts = Array.isArray(otherDay[key]) ? otherDay[key] : [];
+        const pos = opts.indexOf(recipeId);
+        if (pos >= 0) {
+          const remainingHasSimple = opts.some((id, i) => i !== pos && RECIPE_MAP[id]?.simple);
+          const replacement = findFreshReplacement(slot, otherIdx, new Set([recipeId]), slot === 'quick' && !remainingHasSimple);
+          if (replacement) {
+            opts[pos] = replacement;
+          } else {
+            opts.splice(pos, 1);
+          }
+          otherDay[key] = opts;
+        }
+      });
     }
 
     function generateFreshWeek(silent = false) {
@@ -2787,14 +2875,51 @@
       const usedMains = new Set();
       const usedQuicks = new Set();
 
-      // Build proposals in user's preferred week order, starting every day at 0/2 chosen!
-      const newWeek = new Array(7);
-      for (const idx of getOrderedDayIndices()) {
-        const mainOptions = pickThreeVaried(mainPool, usedMains, true, false);
-        const quickOptions = pickThreeVaried(quickPool, usedQuicks, true, true);
+      // Deal unique simple quick meals (1 per day) + unique other quick meals (2 per day) so zero repeats occur across all 7 days!
+      const simpleQuicks = quickPool.filter(r => r.simple).sort(() => Math.random() - 0.5);
+      const otherQuicks = quickPool.filter(r => !r.simple).sort(() => Math.random() - 0.5);
 
-        if (mainOptions[0]) usedMains.add(mainOptions[0]);
-        if (quickOptions[0]) usedQuicks.add(quickOptions[0]);
+      const newWeek = new Array(7);
+      const ordered = getOrderedDayIndices();
+      ordered.forEach((idx, pos) => {
+        // 3 unique Mains for this day (track ALL 3 so zero options repeat across the week!)
+        const mainOptions = pickThreeVaried(mainPool, usedMains, true, false);
+        mainOptions.forEach(id => usedMains.add(id));
+
+        // 3 unique Quick/2nd meals for this day (1 distinct simple + 2 distinct varied quicks when available)
+        let quickOptions = [];
+        const pickedCuisines = new Set();
+        const simplePick = simpleQuicks[pos];
+        if (simplePick && !usedQuicks.has(simplePick.id)) {
+          quickOptions.push(simplePick.id);
+          usedQuicks.add(simplePick.id);
+          pickedCuisines.add(simplePick.cuisine);
+        }
+        const availOthers = otherQuicks.filter(r => !usedQuicks.has(r.id));
+        for (const r of availOthers) {
+          if (quickOptions.length === 3) break;
+          if (!pickedCuisines.has(r.cuisine)) {
+            quickOptions.push(r.id);
+            usedQuicks.add(r.id);
+            pickedCuisines.add(r.cuisine);
+          }
+        }
+        for (const r of availOthers) {
+          if (quickOptions.length === 3) break;
+          if (!quickOptions.includes(r.id)) {
+            quickOptions.push(r.id);
+            usedQuicks.add(r.id);
+          }
+        }
+        if (quickOptions.length < 3) {
+          const extras = pickThreeVaried(quickPool, usedQuicks, true, !quickOptions.some(id => RECIPE_MAP[id]?.simple));
+          for (const id of extras) {
+            if (quickOptions.length < 3 && !quickOptions.includes(id)) {
+              quickOptions.push(id);
+              usedQuicks.add(id);
+            }
+          }
+        }
 
         newWeek[idx] = {
           dayIndex: idx,
@@ -2804,13 +2929,14 @@
           pickedQuick: null,
           isLeftoverMain: false
         };
-      }
+      });
 
       state.week = newWeek;
-      state.selectedDay = getOrderedDayIndices()[0];
+      state.selectedDay = ordered[0];
       state.checkedShopping = {};
+      openDayPickerKey = null;
       saveState();
-      if (!silent) showToast('Fresh weekly ideas ready (0/2 chosen — pick 1 or 2 meals per day!)');
+      if (!silent) showToast('Fresh unique weekly ideas ready — zero repeats across all 7 days!');
       render();
     }
 
@@ -2821,6 +2947,7 @@
         d.isLeftoverMain = false;
       });
       state.checkedShopping = {};
+      openDayPickerKey = null;
       saveState();
       render();
       showToast('Cleared all picks — every day is back to 0/2.');
@@ -2829,22 +2956,40 @@
     function shuffleDayOptions(dayIdx, slot) {
       const day = state.week[dayIdx];
       if (!day) return;
+      const key = slot === 'main' ? 'mainOptions' : 'quickOptions';
+      const pickedKey = slot === 'main' ? 'pickedMain' : 'pickedQuick';
       const pool = getEligibleRecipes(slot);
-      const currentIds = new Set(slot === 'main' ? day.mainOptions : day.quickOptions);
-      const next = pickThreeVaried(pool, currentIds, true, slot === 'quick');
-      if (slot === 'main') {
-        day.mainOptions = next;
-        // Keep user's pick only if still present; never auto-pick!
-        if (day.pickedMain && !next.includes(day.pickedMain)) {
-          day.pickedMain = null;
-          day.isLeftoverMain = false;
-        }
-      } else {
-        day.quickOptions = next;
-        if (day.pickedQuick && !next.includes(day.pickedQuick)) {
-          day.pickedQuick = null;
-        }
+      const oldOpts = [...(day[key] || [])];
+      const currentIds = new Set(oldOpts);
+      const pickedElsewhere = getPickedIdsAcrossWeek(slot, dayIdx);
+      const shownElsewhere = getShownIdsAcrossWeek(slot, dayIdx);
+
+      // Hard-exclude dishes picked on any other day (especially previous day) and current day's options so user sees 3 genuinely new options
+      const hardExclude = new Set([...pickedElsewhere, ...currentIds]);
+      const next = pickThreeVaried(pool, shownElsewhere, true, slot === 'quick', hardExclude);
+
+      // Keep week options unique: if any newly shuffled option was sitting unpicked on another day, swap one of our discarded unpicked options into that day!
+      const discardedUnpicked = oldOpts.filter(id => id !== day[pickedKey] && !pickedElsewhere.has(id));
+      next.forEach(newId => {
+        state.week.forEach((otherDay, otherIdx) => {
+          if (otherIdx === dayIdx || otherDay[pickedKey] === newId) return;
+          const pos = (otherDay[key] || []).indexOf(newId);
+          if (pos >= 0) {
+            const swapIn = discardedUnpicked.find(id => !otherDay[key].includes(id) && id !== newId);
+            if (swapIn) {
+              otherDay[key][pos] = swapIn;
+              discardedUnpicked.splice(discardedUnpicked.indexOf(swapIn), 1);
+            }
+          }
+        });
+      });
+
+      day[key] = next;
+      if (day[pickedKey] && !next.includes(day[pickedKey])) {
+        day[pickedKey] = null;
+        if (slot === 'main') day.isLeftoverMain = false;
       }
+      openDayPickerKey = null;
       saveState();
       render();
       showToast(`Shuffled 3 new ${slot === 'main' ? 'Main' : '2nd Meal'} ideas for ${DAY_NAMES[dayIdx]}`);
@@ -2854,12 +2999,15 @@
       const day = state.week[dayIdx];
       if (!day) return;
       const cart = getCurrentCartStaples();
-      const pool = getEligibleRecipes('quick');
+      const pickedElsewhere = getPickedIdsAcrossWeek('quick', dayIdx);
+      const pool = getEligibleRecipes('quick').filter(r => !pickedElsewhere.has(r.id));
+      const usePool = pool.length >= 3 ? pool : getEligibleRecipes('quick');
 
       if (cart.size === 0) {
         // No meals picked yet — surface 3 ultra-simple 2nd meals!
-        const simples = pool.filter(r => r.simple).sort(() => Math.random() - 0.5);
-        day.quickOptions = (simples.length >= 3 ? simples : pool).slice(0, 3).map(r => r.id);
+        const simples = usePool.filter(r => r.simple).sort(() => Math.random() - 0.5);
+        day.quickOptions = (simples.length >= 3 ? simples : usePool).slice(0, 3).map(r => r.id);
+        openDayPickerKey = null;
         saveState();
         render();
         showToast('Showing 3 ultra-simple 2nd meals (pick a Main meal first to match cart ingredients!)');
@@ -2867,7 +3015,7 @@
       }
 
       // Rank quick meals by ingredient overlap with already-chosen meals (+ slight boost for ultra-simple ones)
-      const ranked = pool
+      const ranked = usePool
         .map(r => {
           const ov = getRecipeCartOverlap(r, false);
           return { r, score: ov.count * 3 + (r.simple ? 2 : 0) + Math.random() * 0.6 };
@@ -2875,6 +3023,7 @@
         .sort((a, b) => b.score - a.score);
 
       day.quickOptions = ranked.slice(0, 3).map(x => x.r.id);
+      openDayPickerKey = null;
       saveState();
       render();
       showToast(`Matched 3 simple 2nd meals reusing your already-picked ingredients!`);
@@ -2883,6 +3032,7 @@
     function selectMeal(dayIdx, slot, recipeId, allowToggleOff = true) {
       const day = state.week[dayIdx];
       if (!day) return;
+      let didPick = false;
       if (slot === 'main') {
         if (allowToggleOff && day.pickedMain === recipeId) {
           day.pickedMain = null;
@@ -2893,6 +3043,7 @@
           if (!day.mainOptions.includes(recipeId)) {
             day.mainOptions = [recipeId, ...day.mainOptions.slice(0, 2)];
           }
+          didPick = true;
         }
       } else {
         if (allowToggleOff && day.pickedQuick === recipeId) {
@@ -2902,10 +3053,36 @@
           if (!day.quickOptions.includes(recipeId)) {
             day.quickOptions = [recipeId, ...day.quickOptions.slice(0, 2)];
           }
+          didPick = true;
         }
       }
+      // Never show a chosen dish as an unpicked option on the next day (or any other day!)
+      if (didPick) {
+        removePickedFromOtherDays(dayIdx, slot, recipeId);
+      }
+      openDayPickerKey = null;
       saveState();
       render();
+    }
+
+    function assignMealToOtherDay(fromDayIdx, targetDayIdx, slot, recipeId, isMoveMode = false) {
+      if (fromDayIdx === targetDayIdx || !state.week[targetDayIdx] || !RECIPE_MAP[recipeId]) return;
+      const fromDay = state.week[fromDayIdx];
+      if (isMoveMode && fromDay) {
+        if (slot === 'main' && fromDay.pickedMain === recipeId) {
+          fromDay.pickedMain = null;
+          fromDay.isLeftoverMain = false;
+        } else if (slot === 'quick' && fromDay.pickedQuick === recipeId) {
+          fromDay.pickedQuick = null;
+        }
+      }
+      selectMeal(targetDayIdx, slot, recipeId, false);
+      const shortName = RECIPE_MAP[recipeId].name.split('(')[0].trim();
+      if (isMoveMode) {
+        showToast(`Moved "${shortName}" from ${DAY_NAMES[fromDayIdx]} → ${DAY_NAMES[targetDayIdx]}!`);
+      } else {
+        showToast(`Assigned "${shortName}" to ${DAY_NAMES[targetDayIdx]}!`);
+      }
     }
 
     function copyPreviousMainAsLeftover(dayIdx) {
@@ -2947,8 +3124,8 @@
         state.favorites = cleanFavs;
         changed = true;
       }
-      const mainPool = getEligibleRecipes('main');
-      const quickPool = getEligibleRecipes('quick');
+
+      // First remove any deleted/unknown recipe IDs from picks & options
       state.week.forEach(day => {
         if (day.pickedMain && !RECIPE_MAP[day.pickedMain]) {
           day.pickedMain = null;
@@ -2960,31 +3137,69 @@
           changed = true;
         }
         const origMains = Array.isArray(day.mainOptions) ? day.mainOptions : [];
-        const validMains = origMains.filter(id => !!RECIPE_MAP[id]);
-        if (validMains.length !== origMains.length || validMains.length < 3) {
-          const extras = pickThreeVaried(mainPool, new Set(validMains), true, false);
-          for (const id of extras) {
-            if (validMains.length < 3 && !validMains.includes(id)) validMains.push(id);
-          }
-          day.mainOptions = validMains;
-          changed = true;
-        }
+        const validMains = [...new Set(origMains.filter(id => !!RECIPE_MAP[id]))];
+        if (validMains.length !== origMains.length) { day.mainOptions = validMains; changed = true; }
+
         const origQuicks = Array.isArray(day.quickOptions) ? day.quickOptions : [];
-        const validQuicks = origQuicks.filter(id => !!RECIPE_MAP[id]);
-        if (validQuicks.length !== origQuicks.length || validQuicks.length < 3) {
-          const needsSimple = !validQuicks.some(id => RECIPE_MAP[id]?.simple);
-          const extras = pickThreeVaried(quickPool, new Set(validQuicks), true, needsSimple);
-          for (const id of extras) {
-            if (validQuicks.length < 3 && !validQuicks.includes(id)) validQuicks.push(id);
-          }
-          day.quickOptions = validQuicks;
-          changed = true;
-        }
+        const validQuicks = [...new Set(origQuicks.filter(id => !!RECIPE_MAP[id]))];
+        if (validQuicks.length !== origQuicks.length) { day.quickOptions = validQuicks; changed = true; }
       });
+
+      // Next enforce zero repeats across all 7 days for unpicked options (preserving any explicit user picks!)
+      ['main', 'quick'].forEach(slot => {
+        const key = slot === 'main' ? 'mainOptions' : 'quickOptions';
+        const pickedKey = slot === 'main' ? 'pickedMain' : 'pickedQuick';
+        const seen = new Set();
+
+        // Reserve all picked meals first
+        getOrderedDayIndices().forEach(idx => {
+          const pid = state.week[idx]?.[pickedKey];
+          if (pid) seen.add(pid);
+        });
+
+        getOrderedDayIndices().forEach(idx => {
+          const day = state.week[idx];
+          const opts = Array.isArray(day[key]) ? [...day[key]] : [];
+          const nextOpts = [];
+
+          // Keep this day's own picked meal first if set
+          if (day[pickedKey] && RECIPE_MAP[day[pickedKey]]) {
+            nextOpts.push(day[pickedKey]);
+          }
+
+          // Keep unpicked options only if not already claimed by another day
+          for (const id of opts) {
+            if (nextOpts.length >= 3) break;
+            if (nextOpts.includes(id)) continue;
+            if (!seen.has(id)) {
+              nextOpts.push(id);
+              seen.add(id);
+            } else {
+              changed = true;
+            }
+          }
+
+          // Top back up to 3 using unused recipes
+          while (nextOpts.length < 3) {
+            const needSimple = slot === 'quick' && !nextOpts.some(id => RECIPE_MAP[id]?.simple);
+            const rep = findFreshReplacement(slot, idx, new Set([...seen, ...nextOpts]), needSimple);
+            if (!rep) break;
+            nextOpts.push(rep);
+            seen.add(rep);
+            changed = true;
+          }
+
+          if (nextOpts.join(',') !== opts.join(',')) {
+            day[key] = nextOpts;
+            changed = true;
+          }
+        });
+      });
+
       if (changed) saveState();
     }
 
-    // Ensure week exists on first load, and scrub any removed recipes from saved state
+    // Ensure week exists on first load, and scrub/deduplicate recipes from saved state
     if (!state.week || state.week.length !== 7) {
       generateFreshWeek(true);
     } else {
@@ -3168,10 +3383,47 @@
       `;
     }
 
+    function renderInlineDayPicker(fromDayIdx, slot, recipeId, isMoveMode) {
+      const otherDays = getOrderedDayIndices().filter(d => d !== fromDayIdx);
+      const btns = otherDays.map(d => {
+        const wd = state.week[d];
+        const hasSlot = slot === 'main' ? !!wd?.pickedMain : !!wd?.pickedQuick;
+        return `
+          <button
+            data-assign-other-day="${d}"
+            data-from-day="${fromDayIdx}"
+            data-assign-slot="${slot}"
+            data-assign-recipe="${recipeId}"
+            data-move-mode="${isMoveMode ? 'true' : 'false'}"
+            class="px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+              hasSlot
+                ? 'bg-[var(--content)] border-[var(--border)] text-[var(--muted-foreground)] hover:border-[var(--primary)] hover:text-[var(--primary)]'
+                : 'bg-[var(--card)] border-primary-soft text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)]'
+            }"
+            title="${hasSlot ? `${DAY_NAMES[d]} already has a ${slot === 'main' ? 'Main' : '2nd'} meal (clicking will replace it)` : `${isMoveMode ? 'Move' : 'Assign'} to ${DAY_NAMES[d]}`}"
+          >
+            ${DAYS[d]}${hasSlot ? ' •' : ''}
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="mt-2.5 p-2.5 rounded-xl bg-[var(--content)] border border-primary-soft space-y-1.5 fade-in">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-[var(--foreground)]">${isMoveMode ? 'Move to another day:' : 'Assign to another day:'}</span>
+            <button data-toggle-day-picker="" class="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer text-xs">Cancel</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5">${btns}</div>
+        </div>
+      `;
+    }
+
     function renderProposalCard(recipe, dayIdx, slot, isSelected) {
       const isFav = state.favorites.includes(recipe.id);
       const apps = recipe.appliances.map(a => APPLIANCES[a]?.short || a).join(' + ');
       const overlap = slot === 'quick' ? getRecipeCartOverlap(recipe, true) : { count: 0, labels: [] };
+      const pickerKey = `planner:${dayIdx}:${slot}:${recipe.id}`;
+      const pickerOpen = openDayPickerKey === pickerKey;
       return `
         <article class="flex flex-col justify-between p-4 rounded-xl bg-[var(--card)] border transition-all ${
           isSelected
@@ -3225,17 +3477,27 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2 pt-4 mt-3 border-t border-[var(--card-border)]">
-            <button data-select-day="${dayIdx}" data-select-slot="${slot}" data-select-id="${recipe.id}" class="flex-1 py-2 px-3 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              isSelected
-                ? 'tint-primary text-[var(--primary)] border border-primary-soft'
-                : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'
-            }" title="${isSelected ? 'Click again to unpick this meal' : 'Choose this meal for ' + DAY_NAMES[dayIdx]}">
-              ${isSelected ? '✓ Chosen (tap to unpick)' : 'Choose for ' + DAYS[dayIdx]}
-            </button>
-            <button data-open-recipe="${recipe.id}" class="py-2 px-3 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 transition-opacity cursor-pointer">
-              Recipe &amp; Split
-            </button>
+          <div class="pt-4 mt-3 border-t border-[var(--card-border)]">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button data-select-day="${dayIdx}" data-select-slot="${slot}" data-select-id="${recipe.id}" class="flex-1 min-w-[120px] py-2 px-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                isSelected
+                  ? 'tint-primary text-[var(--primary)] border border-primary-soft'
+                  : 'bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90'
+              }" title="${isSelected ? 'Click again to unpick this meal' : 'Choose this meal for ' + DAY_NAMES[dayIdx]}">
+                ${isSelected ? '✓ Chosen (unpick)' : 'Choose for ' + DAYS[dayIdx]}
+              </button>
+              <button data-toggle-day-picker="${pickerKey}" class="py-2 px-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                pickerOpen
+                  ? 'tint-primary text-[var(--primary)] border border-primary-soft'
+                  : 'bg-[var(--content)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)]'
+              }" title="${isSelected ? 'Move this dish to a different day' : 'Assign this dish to a different day'}">
+                📅 ${isSelected ? 'Move' : 'Other Day'}
+              </button>
+              <button data-open-recipe="${recipe.id}" class="py-2 px-2.5 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer">
+                Recipe
+              </button>
+            </div>
+            ${pickerOpen ? renderInlineDayPicker(dayIdx, slot, recipe.id, isSelected) : ''}
           </div>
         </article>
       `;
@@ -3444,6 +3706,8 @@
             `;
           }
           const apps = (recipe.appliances || ['pan']).map(a => APPLIANCES[a]?.short || a).join(' + ');
+          const pickerKey = `myweek:${i}:${slotKey}:${recipe.id}`;
+          const pickerOpen = openDayPickerKey === pickerKey;
           return `
             <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--card-border)] flex flex-col justify-between gap-2">
               <div class="space-y-1">
@@ -3467,10 +3731,12 @@
               </div>
               <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--card-border)] text-xs">
                 <button data-open-recipe="${recipe.id}" class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] font-medium cursor-pointer">Recipe &amp; Split</button>
+                <button data-toggle-day-picker="${pickerKey}" class="px-2.5 py-1 rounded-md ${pickerOpen ? 'tint-primary text-[var(--primary)] border border-primary-soft font-semibold' : 'bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)]'} cursor-pointer" title="Move this dish to a different day">📅 Move Day</button>
                 <button data-customize-recipe="${recipe.id}" data-customize-day="${i}" class="px-2.5 py-1 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">⇄ Swap</button>
                 <button data-day="${i}" class="px-2.5 py-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer ml-auto">Change</button>
                 <button data-unpick-day="${i}" data-unpick-slot="${slotKey}" class="px-2 py-1 rounded-md text-[var(--muted-foreground)] hover:text-[var(--error)] cursor-pointer" title="Remove this meal">×</button>
               </div>
+              ${pickerOpen ? renderInlineDayPicker(i, slotKey, recipe.id, true) : ''}
             </div>
           `;
         };
@@ -4874,6 +5140,26 @@
           render();
           showToast(`Removed ${slot === 'main' ? 'Main' : '2nd'} meal for ${DAY_NAMES[dIdx]}.`);
         }
+        return;
+      }
+
+      const togglePickerBtn = target.closest('[data-toggle-day-picker]');
+      if (togglePickerBtn) {
+        const key = togglePickerBtn.dataset.toggleDayPicker;
+        openDayPickerKey = (openDayPickerKey === key) ? null : key;
+        render();
+        return;
+      }
+
+      const assignOtherBtn = target.closest('[data-assign-other-day]');
+      if (assignOtherBtn) {
+        assignMealToOtherDay(
+          Number(assignOtherBtn.dataset.fromDay),
+          Number(assignOtherBtn.dataset.assignOtherDay),
+          assignOtherBtn.dataset.assignSlot,
+          assignOtherBtn.dataset.assignRecipe,
+          assignOtherBtn.dataset.moveMode === 'true'
+        );
         return;
       }
 
