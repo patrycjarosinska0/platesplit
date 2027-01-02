@@ -109,7 +109,7 @@
             <span class="text-xs px-2 py-0.5 rounded-md tint-success text-[var(--success)] font-medium">No Scale Needed</span>
           </div>
           <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
-            High-protein weekly planner for two — cook one meal, plate by eye. Pork-free except pork neck (karkówka).
+            High-protein weekly planner for two — cook one meal, plate by eye. Tailored to your tastes (pork neck &amp; minced pork included).
           </p>
         </div>
 
@@ -336,7 +336,7 @@
         timeMin: 35,
         hasPorkNeck: false,
         leftoverFriendly: true,
-        tagline: 'Smoky, sweet bell-pepper & zucchini stew loaded with tender seared chicken thighs — zero pork sausage.',
+        tagline: 'Smoky, sweet bell-pepper & zucchini stew loaded with tender seared chicken thighs (no heavy sausage).',
         you: { kcal: 860, protein: 80, carbs: 66, fat: 28 },
         him: { kcal: 1150, protein: 84, carbs: 118, fat: 36 },
         plating: {
@@ -390,6 +390,39 @@
           'Toss cubed pork neck with 2 tbsp soy sauce, grated ginger, garlic, 1 tbsp honey, and black pepper.',
           'Air fry at 195°C for 16–18 min, shaking halfway until caramelized and juicy (excess fat drips right through the basket!).',
           'Smash cucumbers with the flat of a knife, chop, and toss with rice vinegar, soy sauce, garlic, and sesame seeds. Plate with rice.'
+        ]
+      },
+      {
+        id: 'as-minced-pork-meatballs',
+        name: 'Air Fryer Glazed Minced Pork & Ginger Meatball Bowls',
+        type: 'main',
+        cuisine: 'Asian',
+        appliances: ['airfryer', 'ricecooker'],
+        timeMin: 28,
+        hasPorkNeck: true,
+        leftoverFriendly: true,
+        tagline: 'Juicy ginger-garlic minced pork meatballs crisped in the air fryer, glazed in soy-honey, with jasmine rice & broccoli.',
+        you: { kcal: 930, protein: 78, carbs: 72, fat: 36 },
+        him: { kcal: 1240, protein: 82, carbs: 130, fat: 42 },
+        plating: {
+          protein: 'Count the meatballs and split them cleanly 50/50',
+          carbs: 'Rice cooker: 1 small scoop (1/3) for you, 2 scoops (2/3) for him',
+          veggies: 'Roasted broccoli & fresh cucumber: pile 60% onto your bowl',
+          sauce: 'Brush soy-ginger-honey glaze over both; add sriracha or sesame oil for him'
+        },
+        ingredients: [
+          { item: 'Lean minced pork (wieprzowina mielona)', qty: '1 pack (500g)', aisle: 'Meat & Fish' },
+          { item: 'Egg (for binding)', qty: '1 egg', aisle: 'Dairy & Eggs' },
+          { item: 'Broccoli & fresh cucumber', qty: '1 head + 1 cucumber', aisle: 'Produce' },
+          { item: 'Fresh ginger, garlic & scallions', qty: '1 thumb + 1 bunch', aisle: 'Produce' },
+          { item: 'Jasmine rice', qty: '1 mug', aisle: 'Pantry & Staples' },
+          { item: 'Soy sauce, honey, rice vinegar, sesame seeds', qty: 'Pantry', aisle: 'Pantry & Staples' }
+        ],
+        steps: [
+          'Start 1 mug jasmine rice in the rice cooker.',
+          'Mix the 500g pack of minced pork with 1 egg, grated ginger, garlic, chopped scallions, 2 tbsp breadcrumbs/oats, and 1 tbsp soy sauce. Roll into ~14 meatballs.',
+          'Air fry at 195°C for 13–15 min (tossing broccoli florets in for the last 5 min) so excess fat drains into the basket.',
+          'Toss warm meatballs with 2 tbsp soy sauce + 1 tbsp honey + splash of vinegar, and plate with split rice and crisp cucumber.'
         ]
       },
       {
@@ -630,7 +663,7 @@
         timeMin: 50,
         hasPorkNeck: false,
         leftoverFriendly: true,
-        tagline: 'Rich, hearty Italian bolognese made purely with lean beef (zero pork mince!) and al dente rigatoni.',
+        tagline: 'Rich, hearty Italian bolognese made with lean beef (or swap in minced pork!) and al dente rigatoni.',
         you: { kcal: 910, protein: 82, carbs: 74, fat: 28 },
         him: { kcal: 1230, protein: 88, carbs: 136, fat: 34 },
         plating: {
@@ -980,7 +1013,7 @@
         timeMin: 10,
         hasPorkNeck: false,
         leftoverFriendly: false,
-        tagline: 'Hot, melty high-protein deli roast beef sandwiches (zero pork!) crisped in the air fryer with pickles & mustard.',
+        tagline: 'Hot, melty high-protein deli roast beef sandwiches crisped in the air fryer with pickles & mustard.',
         you: { kcal: 790, protein: 64, carbs: 56, fat: 30 },
         him: { kcal: 1060, protein: 70, carbs: 96, fat: 38 },
         plating: {
@@ -1196,7 +1229,7 @@
         timeMin: 10,
         hasPorkNeck: false,
         leftoverFriendly: false,
-        tagline: 'Golden, squeaky halloumi and lean roasted turkey breast (pork-free!) with roasted red pepper and arugula.',
+        tagline: 'Golden, squeaky halloumi and lean roasted turkey breast with roasted red pepper and arugula.',
         you: { kcal: 790, protein: 64, carbs: 54, fat: 32 },
         him: { kcal: 1060, protein: 68, carbs: 96, fat: 40 },
         plating: {
@@ -1354,7 +1387,7 @@
 
     // =========================================================================
     // 1B. NO-SCALE INGREDIENT DATABASE (EN + PL aliases, categories for swaps)
-    //     Strict rule: ZERO pork except pork neck (karkówka)!
+    //     Includes pork neck (karkówka) & minced pork; skips cuts user doesn't fancy.
     // =========================================================================
     const INGREDIENTS_DB = [
       // Breads, Wrappers & Carbs (cat: 'carb')
@@ -1377,7 +1410,7 @@
       { id: 'oats', cat: 'carb', name: 'Oats / Oat flour', aliases: ['oats', 'oatmeal', 'płatki owsiane', 'owsianka', 'flour', 'mąka'], unitLabel: 'tbsp', gramsPerUnit: 12, kcal: 45, p: 1.6, c: 7.5, f: 0.8, aisle: 'Pantry & Staples', defaultSplit: 'third' },
       { id: 'granola', cat: 'carb', name: 'Crunchy granola', aliases: ['granola', 'musli', 'muesli'], unitLabel: 'tbsp', gramsPerUnit: 15, kcal: 68, p: 1.5, c: 10, f: 2.5, aisle: 'Pantry & Staples', defaultSplit: 'third' },
 
-      // Proteins (cat: 'protein' — Pork-free except Pork Neck!)
+      // Proteins (cat: 'protein' — includes pork neck & minced pork)
       { id: 'turkey-slices', cat: 'protein', name: 'Sliced roasted turkey breast (wędlina z indyka)', aliases: ['turkey', 'turkey breast', 'indyk', 'szynka z indyka', 'wędlina z indyka', 'polędwica z indyka', 'deli turkey', 'poultry'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 22, p: 4.5, c: 0.3, f: 0.4, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'roast-beef', cat: 'protein', name: 'Sliced lean roast beef / bresaola', aliases: ['roast beef', 'rostbef', 'bresaola', 'deli beef', 'wołowina na kanapki'], unitLabel: 'slice (~20g)', gramsPerUnit: 20, kcal: 28, p: 5, c: 0.3, f: 0.8, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'chicken-breast', cat: 'protein', name: 'Chicken breast fillet', aliases: ['chicken', 'chicken breast', 'kurczak', 'pierś z kurczaka', 'drób'], unitLabel: 'fillet (~200g)', gramsPerUnit: 200, kcal: 220, p: 44, c: 0, f: 4, aisle: 'Meat & Fish', defaultSplit: 'half' },
@@ -1386,6 +1419,7 @@
       { id: 'beef-steak', cat: 'protein', name: 'Beef steak (sirloin / rump)', aliases: ['steak', 'stek', 'beef steak', 'wołowina', 'antrikot', 'polędwica wołowa', 'sirloin', 'rump', 'flank'], unitLabel: 'steak (~200g)', gramsPerUnit: 200, kcal: 340, p: 46, c: 0, f: 17, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'beef-mince', cat: 'protein', name: 'Lean beef mince (<10% fat)', aliases: ['beef', 'ground beef', 'beef mince', 'wołowina mielona', 'minced beef'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 380, p: 51, c: 0, f: 19, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'pork-neck', cat: 'protein', name: 'Pork neck (karkówka)', aliases: ['karkówka', 'pork neck'], unitLabel: 'thick slice (~150g)', gramsPerUnit: 150, kcal: 345, p: 27, c: 0, f: 26, aisle: 'Meat & Fish', defaultSplit: 'half' },
+      { id: 'pork-mince', cat: 'protein', name: 'Minced pork (wieprzowina mielona)', aliases: ['minced pork', 'ground pork', 'pork mince', 'wieprzowina mielona', 'mięso mielone wieprzowe', 'mięso mielone', 'mielona wieprzowina', 'łopatka mielona', 'szynka mielona'], unitLabel: '1/2 pack (250g)', gramsPerUnit: 250, kcal: 440, p: 46, c: 0, f: 28, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'smoked-salmon', cat: 'protein', name: 'Cold-smoked salmon (łosoś wędzony)', aliases: ['smoked salmon', 'łosoś wędzony', 'salmon', 'łosoś'], unitLabel: '1/2 pack (100g)', gramsPerUnit: 100, kcal: 175, p: 22, c: 0, f: 9.5, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'fresh-salmon', cat: 'protein', name: 'Fresh salmon fillet', aliases: ['salmon fillet', 'świeży łosoś', 'filet z łososia'], unitLabel: 'fillet (~175g)', gramsPerUnit: 175, kcal: 340, p: 36, c: 0, f: 21, aisle: 'Meat & Fish', defaultSplit: 'half' },
       { id: 'white-fish', cat: 'protein', name: 'White fish fillet (cod / pollock)', aliases: ['cod', 'dorsz', 'fish', 'ryba', 'mintaj', 'tilapia', 'white fish'], unitLabel: 'fillet (~150g)', gramsPerUnit: 150, kcal: 125, p: 27, c: 0, f: 1, aisle: 'Meat & Fish', defaultSplit: 'half' },
@@ -1661,13 +1695,13 @@
       },
       {
         id: 'crv-carbonara',
-        name: 'Pork-Free High-Protein Carbonara (Crispy Turkey & Egg)',
+        name: 'High-Protein Carbonara (Crispy Turkey & Egg)',
         keywords: ['carbonara', 'spaghetti', 'pasta', 'alfredo'],
         cuisine: 'Italian',
         type: 'main',
         appliances: ['pan'],
         timeMin: 20,
-        tagline: 'Silky Roman egg-and-parmesan carbonara using crisp pan-seared turkey breast (zero pork/bacon!) and extra protein.',
+        tagline: 'Silky Roman egg-and-parmesan carbonara using crisp pan-seared turkey breast instead of bacon, plus extra protein.',
         items: [
           { ingId: 'dry-pasta', qty: 2.5, split: 'third' },
           { ingId: 'chicken-breast', qty: 1.5, split: 'half' },
@@ -1788,7 +1822,7 @@
         type: 'main',
         appliances: ['pan', 'oven'],
         timeMin: 55,
-        tagline: 'Classic Polish cabbage rolls stuffed with lean ground turkey & rice, braised in rich herbed tomato sauce — zero pork.',
+        tagline: 'Classic Polish cabbage rolls stuffed with lean ground turkey (or swap to minced pork!) & rice in herbed tomato sauce.',
         items: [
           { ingId: 'ground-turkey', qty: 2, split: 'half' },
           { ingId: 'cabbage', qty: 3, split: 'half' },
@@ -1944,16 +1978,41 @@
           'Air fry pork neck at 195°C for 16–18 min (add broccoli florets for final 5 min) so excess fat drips right off.',
           'Split karkówka 50/50, rice 1/3 you / 2/3 him, and pile cucumber & broccoli on your bowl.'
         ]
+      },
+      {
+        id: 'crv-dandan-pork',
+        name: 'Crispy Minced Pork & Scallion Dan Dan Noodles',
+        keywords: ['minced pork', 'ground pork', 'pork mince', 'wieprzowina mielona', 'mięso mielone', 'dan dan', 'dandan', 'noodles', 'sichuan'],
+        cuisine: 'Asian',
+        type: 'main',
+        appliances: ['pan'],
+        timeMin: 22,
+        tagline: 'Savory, crispy-seared minced pork tossed with soy-peanut sauce, ramen noodles, bok choy/spinach, and scallions.',
+        items: [
+          { ingId: 'pork-mince', qty: 2, split: 'half' },
+          { ingId: 'ramen-noodles', qty: 2.5, split: 'third' },
+          { ingId: 'cabbage', qty: 2, split: 'half' },
+          { ingId: 'peanut-butter', qty: 1.5, split: 'third' },
+          { ingId: 'soy-sauce', qty: 3, split: 'half' },
+          { ingId: 'onion-chives', qty: 1, split: 'half' },
+          { ingId: 'cucumber', qty: 1, split: 'half' }
+        ],
+        steps: [
+          'Brown the minced pork in a hot pan with grated garlic, ginger, and 2 tbsp soy sauce until crispy at the edges (6–7 min).',
+          'Boil ramen noodles (3–4 min), saving 1/2 mug noodle water, and wilt pak choi or cabbage right in the pot for the last minute.',
+          'Whisk peanut butter with remaining soy sauce, chili flakes/sriracha, splash of vinegar, and hot noodle water until silky.',
+          'Divide noodles 1/3 for you and 2/3 for him, spoon creamy sauce over both, and pile crispy minced pork 50/50 with cucumber & scallions.'
+        ]
       }
     ];
 
     const CRAVING_PRESETS = [
-      { key: 'springrolls', label: 'Spring Rolls', prompt: 'I want springrolls', starters: ['rice-paper', 'spring-roll-pastry', 'shrimp', 'chicken-breast', 'ground-turkey', 'rice-noodles', 'cucumber', 'carrot', 'cabbage', 'mint-cilantro', 'peanut-butter', 'sweet-chili', 'soy-sauce', 'avocado', 'mango'] },
+      { key: 'springrolls', label: 'Spring Rolls', prompt: 'I want springrolls', starters: ['rice-paper', 'spring-roll-pastry', 'shrimp', 'chicken-breast', 'pork-mince', 'ground-turkey', 'rice-noodles', 'cucumber', 'carrot', 'cabbage', 'mint-cilantro', 'peanut-butter', 'sweet-chili', 'soy-sauce', 'avocado', 'mango'] },
       { key: 'sandwich', label: 'Sandwiches', prompt: 'I want sandwiches', starters: ['sourdough', 'rye-bread', 'graham-roll', 'turkey-slices', 'roast-beef', 'smoked-salmon', 'cottage-cheese', 'egg', 'mozzarella-light', 'yellow-cheese', 'cream-cheese', 'butter', 'skyr', 'tomato', 'cucumber', 'pickles', 'greens', 'avocado'] },
-      { key: 'padthai', label: 'Pad Thai', prompt: 'I want pad thai', starters: ['rice-noodles', 'chicken-breast', 'shrimp', 'egg', 'tofu', 'bell-pepper', 'cabbage', 'soy-sauce', 'peanut-butter', 'nuts', 'honey'] },
-      { key: 'ramen', label: 'Ramen', prompt: 'I want ramen', starters: ['ramen-noodles', 'chicken-breast', 'beef-steak', 'egg', 'mushrooms', 'greens', 'kimchi', 'soy-sauce', 'onion-chives'] },
+      { key: 'padthai', label: 'Pad Thai', prompt: 'I want pad thai', starters: ['rice-noodles', 'chicken-breast', 'shrimp', 'pork-mince', 'egg', 'tofu', 'bell-pepper', 'cabbage', 'soy-sauce', 'peanut-butter', 'nuts', 'honey'] },
+      { key: 'ramen', label: 'Ramen', prompt: 'I want ramen', starters: ['ramen-noodles', 'chicken-breast', 'pork-mince', 'beef-steak', 'egg', 'mushrooms', 'greens', 'kimchi', 'soy-sauce', 'onion-chives'] },
       { key: 'pizza', label: 'High-Protein Pizza', prompt: 'I want pizza', starters: ['pizza-base', 'tortilla', 'passata', 'mozzarella-light', 'chicken-breast', 'roast-beef', 'turkey-slices', 'mushrooms', 'bell-pepper', 'greens', 'parmesan'] },
-      { key: 'carbonara', label: 'Carbonara', prompt: 'I want carbonara', starters: ['dry-pasta', 'turkey-slices', 'chicken-breast', 'egg', 'parmesan', 'greens', 'mushrooms'] },
+      { key: 'carbonara', label: 'Carbonara', prompt: 'I want carbonara', starters: ['dry-pasta', 'turkey-slices', 'chicken-breast', 'pork-mince', 'egg', 'parmesan', 'greens', 'mushrooms'] },
       { key: 'cottage', label: 'Cottage Cheese Bowl', prompt: 'I want cottage cheese', starters: ['cottage-cheese', 'cottage-light', 'twarog', 'skyr', 'egg', 'rye-bread', 'radish', 'cucumber', 'onion-chives', 'tomato', 'berries', 'banana', 'granola', 'peanut-butter', 'honey'] },
       { key: 'steak', label: 'Steak', prompt: 'I want steak', starters: ['beef-steak', 'potatoes', 'sourdough', 'cooked-rice', 'butter', 'olive-oil', 'greens', 'tomato', 'pickles', 'kimchi', 'parmesan', 'broccoli'] }
     ];
@@ -1973,12 +2032,16 @@
       if (/spring\s*roll|sajgonk|summer\s*roll|rice\s*paper/.test(q)) return CRAVING_PRESETS[0];
       if (/sandwich|kanapk|toast|melt|tartine|bułk/.test(q)) return CRAVING_PRESETS[1];
       if (/pad\s*thai|noodle|stir\s*fry/.test(q)) return CRAVING_PRESETS[2];
-      if (/ramen|pho|soup|udon/.test(q)) return CRAVING_PRESETS[3];
+      if (/ramen|pho|soup|udon|dan\s*dan/.test(q)) return CRAVING_PRESETS[3];
       if (/pizza|pinsa/.test(q)) return CRAVING_PRESETS[4];
       if (/carbonara|pasta|lasagn|makaron|risotto/.test(q)) return CRAVING_PRESETS[5];
       if (/cottage|serek|twaróg|twarożek|skyr|naleśnik/.test(q)) return CRAVING_PRESETS[6];
       if (/steak|stek|beef/.test(q)) return CRAVING_PRESETS[7];
       return CRAVING_PRESETS[0];
+    }
+
+    function isLikedPorkIng(ingId) {
+      return ingId === 'pork-neck' || ingId === 'pork-mince';
     }
 
     function findCravingCatalogMatches(rawQuery) {
@@ -1987,7 +2050,7 @@
       const compact = q.replace(/\s+/g, '');
       const tokens = q.split(/\s+/).filter(w => w.length >= 3);
       return CRAVING_RECIPES
-        .filter(r => state.profile.allowPorkNeck || !r.items.some(i => i.ingId === 'pork-neck'))
+        .filter(r => state.profile.allowPorkNeck || !r.items.some(i => isLikedPorkIng(i.ingId)))
         .map(r => {
           let score = 0;
           const nameLow = r.name.toLowerCase();
@@ -2106,15 +2169,14 @@
       return { matched, unmatched };
     }
 
-    // Online Recipe Search via public TheMealDB API (with automatic pork-safe swap!)
-    const FORBIDDEN_PORK_RE = /\b(bacon|ham|prosciutto|pancetta|guanciale|pork\s*loin|pork\s*chop|pork\s*tenderloin|pork\s*belly|pork\s*mince|ground\s*pork|sausage|chorizo|salami|pepperoni|lard|gammon)\b/i;
+    // Online Recipe Search via public TheMealDB API (keeps pork neck & minced pork; gently swaps other pork cuts you don't usually fancy)
+    const UNFAVORED_PORK_RE = /\b(bacon|ham|prosciutto|pancetta|guanciale|pork\s*loin|pork\s*chop|pork\s*tenderloin|pork\s*belly|sausage|chorizo|salami|pepperoni|lard|gammon)\b/i;
     const SPICE_RE = /\b(salt|pepper|paprika|cumin|oregano|thyme|cinnamon|turmeric|curry\s*powder|garam|ginger|garlic|bay\s*leaf|chili|chilli|vinegar|lemon|lime|water|broth|stock|baking|yeast|vanilla|coriander|parsley|basil|mint|dill|rosemary|marjoram|nutmeg|clove|cardamom|star\s*anise)\b/i;
 
     async function searchOnlineRecipe(rawQuery) {
       const cleaned = cleanCravingTitle(rawQuery);
       if (!cleaned) return null;
       const queriesToTry = [cleaned];
-      // Also try spaced form for e.g. "springrolls" -> "spring roll"
       if (cleaned.toLowerCase().includes('springroll')) queriesToTry.push('spring roll');
       const firstWord = cleaned.split(/\s+/)[0];
       if (firstWord && firstWord.length >= 4 && firstWord !== cleaned) queriesToTry.push(firstWord);
@@ -2143,20 +2205,20 @@
 
         let workingIng = rawIng;
         let porkSwapped = false;
-        if (FORBIDDEN_PORK_RE.test(workingIng) || (/\bpork\b/i.test(workingIng) && !/neck/i.test(workingIng))) {
+        const isLikedCut = /neck|mince|ground/i.test(workingIng);
+        if (UNFAVORED_PORK_RE.test(workingIng) || (/\bpork\b/i.test(workingIng) && !isLikedCut)) {
           porkSwapped = true;
           swappedPorkNotes.push(rawIng);
           workingIng = /bacon|ham|prosciutto|pancetta|salami|chorizo/i.test(workingIng)
             ? 'turkey breast'
-            : /mince|ground|sausage/i.test(workingIng)
-              ? 'ground turkey'
+            : /sausage/i.test(workingIng)
+              ? (state.profile.allowPorkNeck ? 'minced pork' : 'ground turkey')
               : (state.profile.allowPorkNeck ? 'pork neck' : 'chicken breast');
         }
 
         const hits = findIngredientMatches(workingIng);
         if (hits.length > 0) {
           const ing = hits[0];
-          // Estimate reasonable quantity for 2 people from measure text
           let qty = 1;
           const gm = rawMeasure.match(/(\d+(?:\.\d+)?)\s*(g|gr|ml)\b/i);
           if (gm && ing.gramsPerUnit) {
@@ -2165,12 +2227,10 @@
             const nm = rawMeasure.match(/^(\d+\/\d+|\d+(?:\.\d+)?)/);
             if (nm) qty = Math.max(0.5, Math.min(6, parseFractionOrNumber(nm[1])));
           }
-          // Merge duplicates
           const dup = items.find(x => x.ingId === ing.id);
           if (dup) dup.qty = Math.round((dup.qty + qty) * 2) / 2;
           else items.push({ ingId: ing.id, qty, split: ing.defaultSplit || 'half', note: porkSwapped ? `Swapped from ${rawIng}` : '' });
         } else if (!SPICE_RE.test(rawIng)) {
-          // Non-spice specialty item not in DB — estimate modest pantry macros so user can edit or swap it!
           items.push({
             custom: true,
             name: `${rawIng}${rawMeasure ? ' (' + rawMeasure + ')' : ''}`,
@@ -2192,7 +2252,7 @@
 
       return {
         id: 'web_' + meal.idMeal,
-        name: meal.strMeal + (swappedPorkNotes.length ? ' (Pork-Free Adaptation)' : ''),
+        name: meal.strMeal,
         cuisine: /italian/i.test(meal.strArea) ? 'Italian'
           : /polish/i.test(meal.strArea) ? 'Polish'
           : /chinese|japanese|thai|vietnamese|korean|indian|malaysian|filipino/i.test(meal.strArea) ? 'Asian'
@@ -2201,7 +2261,7 @@
         appliances: ['pan'],
         timeMin: 30,
         source: 'Online Recipe Finder',
-        porkSwapNotice: swappedPorkNotes.length ? `Auto-swapped ${swappedPorkNotes.join(', ')} to pork-free high-protein alternatives.` : '',
+        porkSwapNotice: swappedPorkNotes.length ? `Swapped ${swappedPorkNotes.join(', ')} to cuts you usually prefer — tap ⇄ Swap on any ingredient to adjust.` : '',
         tagline: `${meal.strArea || 'Global'} ${meal.strCategory || 'dish'} — edit, swap, or add any ingredient below to recount macros.`,
         items,
         steps: steps.length ? steps : ['Prepare and cook the ingredients above, then plate using your visual split.']
@@ -2739,7 +2799,7 @@
                 <span class="text-xs px-2 py-0.5 rounded-md font-medium ${cuisineBadgeClass(recipe.cuisine)}">${recipe.cuisine}</span>
                 <span class="text-xs px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)]">${apps}</span>
                 <span class="text-xs text-[var(--muted-foreground)]">${recipe.timeMin} min</span>
-                ${recipe.hasPorkNeck ? `<span class="text-xs px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-medium">Pork Neck</span>` : ''}
+                ${recipe.hasPorkNeck ? `<span class="text-xs px-2 py-0.5 rounded-md tint-warning text-[var(--warning)] font-medium">${/minced pork/i.test(recipe.name) ? 'Minced Pork' : 'Pork Neck'}</span>` : ''}
               </div>
               <button data-fav="${recipe.id}" title="${isFav ? 'Remove favorite' : 'Save favorite'}" class="p-1 rounded-md hover:bg-[var(--secondary)] transition-colors cursor-pointer shrink-0" aria-label="Toggle favorite">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="${isFav ? 'var(--error)' : 'none'}" stroke="${isFav ? 'var(--error)' : 'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -3352,17 +3412,17 @@
     function getSwapCandidates(item, searchText = '') {
       const allowed = INGREDIENTS_DB.filter(ing => {
         if (ing.id === item.ingId) return false;
-        if (!state.profile.allowPorkNeck && ing.id === 'pork-neck') return false;
+        if (!state.profile.allowPorkNeck && isLikedPorkIng(ing.id)) return false;
         return true;
       });
       if (searchText.trim()) {
         return findIngredientMatches(searchText)
-          .filter(ing => ing.id !== item.ingId && (state.profile.allowPorkNeck || ing.id !== 'pork-neck'))
+          .filter(ing => ing.id !== item.ingId && (state.profile.allowPorkNeck || !isLikedPorkIng(ing.id)))
           .slice(0, 8);
       }
       // Same-category smart swaps first!
       const cat = item.cat || (item.ingId && ING_MAP[item.ingId]?.cat) || 'protein';
-      return allowed.filter(ing => ing.cat === cat).slice(0, 8);
+      return allowed.filter(ing => ing.cat === cat).slice(0, 10);
     }
 
     function computeBuilderMacros() {
@@ -3415,7 +3475,7 @@
       }
       const macros = computeBuilderMacros();
       const title = (b.mealName || cleanCravingTitle(b.prompt) || 'My Custom Meal').trim();
-      const hasPorkNeck = b.items.some(it => it.ingId === 'pork-neck' || /karkówk|pork neck/i.test(it.name));
+      const hasPorkNeck = b.items.some(it => isLikedPorkIng(it.ingId) || /karkówk|pork neck|minced pork|wieprzowin/i.test(it.name));
       const splitNotes = b.items.map(it => {
         const sLabel = b.mode === 'solo' ? '100% yours'
           : it.split === 'half' ? '50/50'
@@ -3505,7 +3565,7 @@
       const starterChips = preset.starters
         .map(id => ING_MAP[id])
         .filter(Boolean)
-        .filter(ing => state.profile.allowPorkNeck || ing.id !== 'pork-neck')
+        .filter(ing => state.profile.allowPorkNeck || !isLikedPorkIng(ing.id))
         .map(ing => `
           <button data-builder-add-id="${ing.id}" class="px-2.5 py-1.5 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-xs transition-colors cursor-pointer">
             + ${escapeHtml(ing.name.split('(')[0].trim())} <span class="text-[var(--muted-foreground)]">(${ing.kcal})</span>
@@ -3674,7 +3734,7 @@
 
               ${meta.porkSwapNotice ? `
                 <div class="px-3 py-2 rounded-lg tint-success border border-success-soft text-xs">
-                  <strong>Pork-Safe Auto-Swap:</strong> ${escapeHtml(meta.porkSwapNotice)}
+                  <strong>Taste Preference Swap:</strong> ${escapeHtml(meta.porkSwapNotice)}
                 </div>
               ` : ''}
 
@@ -3939,7 +3999,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span class="text-[var(--muted-foreground)]">Showing <strong class="text-[var(--foreground)]">${filtered.length}</strong> pork-safe recipes (only pork neck / karkówka allowed)</span>
+              <span class="text-[var(--muted-foreground)]">Showing <strong class="text-[var(--foreground)]">${filtered.length}</strong> recipes tailored to your tastes (pork neck &amp; minced pork included)</span>
               <label class="inline-flex items-center gap-2 cursor-pointer">
                 <input id="filter-fav" type="checkbox" ${f.favOnly ? 'checked' : ''} class="accent-[var(--primary)]" />
                 <span>Favorites only (${state.favorites.length})</span>
@@ -4166,8 +4226,8 @@
                 <label class="flex items-start gap-2.5 p-3 rounded-lg bg-[var(--content)] border border-[var(--border)] text-xs cursor-pointer">
                   <input type="checkbox" id="toggle-pork-neck" ${state.profile.allowPorkNeck ? 'checked' : ''} class="mt-0.5 accent-[var(--primary)]" />
                   <div>
-                    <div class="font-medium">Include Pork Neck (Karkówka) dishes</div>
-                    <div class="text-[var(--muted-foreground)] mt-0.5">All other pork cuts (bacon, ham, loin, sausage, mince) are permanently excluded from the entire app.</div>
+                    <div class="font-medium">Include Pork Neck (Karkówka) &amp; Minced Pork dishes</div>
+                    <div class="text-[var(--muted-foreground)] mt-0.5">Other pork cuts (like bacon, ham, loin, or sausage) are skipped by default since you don't fancy them — you can always add or swap any ingredient in Cravings.</div>
                   </div>
                 </label>
               </div>
@@ -4814,7 +4874,7 @@
         saveState();
         if (!t.checked) generateFreshWeek(true);
         else render();
-        showToast(t.checked ? 'Pork neck (karkówka) dishes enabled.' : 'All pork dishes hidden — refreshed week.');
+        showToast(t.checked ? 'Pork neck & minced pork dishes enabled.' : 'Pork neck & minced pork dishes hidden — refreshed week.');
         return;
       }
     });
