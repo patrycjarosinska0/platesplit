@@ -3207,13 +3207,452 @@
     // =========================================================================
     // 5. SHOPPING LIST AGGREGATOR (No-Scale Store Packs!)
     // =========================================================================
+    function isIgnoredEggIngredient(itemText) {
+      const s = String(itemText || '').trim().toLowerCase();
+      if (!s) return false;
+      if (/noodle|pasta|eggplant|aubergine/.test(s)) return false;
+      return /^eggs?(\b|\s*\()/.test(s) || /\bjajk[ao]\b/.test(s);
+    }
+
+    function parseGramsFromText(str) {
+      const s = String(str || '');
+      // Handle kg
+      const kgMatch = s.match(/(\d+(?:\.\d+)?)\s*kg\b/i);
+      if (kgMatch) return Math.round(parseFloat(kgMatch[1]) * 1000);
+      // Handle range like 350–400g or 200-240g -> use upper bound so user doesn't run short
+      const rangeG = s.match(/(\d+)\s*[–-]\s*(\d+)\s*g\b/i);
+      if (rangeG) return parseInt(rangeG[2], 10);
+      // Handle single grams like 500g, 200g, 400ml
+      const gMatch = s.match(/(\d+)\s*(?:g|ml)\b/i);
+      if (gMatch) {
+        const g = parseInt(gMatch[1], 10);
+        // Check if "2 tubs (200g each)" or "2 tubs (200g tubs)"
+        const mult = s.match(/(\d+(?:\.\d+)?)\s*(?:×|x|tubs?|packs?|blocks?|cans?|balls?|bottles?)/i);
+        if (mult && !/total/i.test(s) && (/each/i.test(s) || (g <= 250 && parseFloat(mult[1]) > 1 && /tub|block|ball|can|bottle/i.test(s)))) {
+          return Math.round(g * parseFloat(mult[1]));
+        }
+        return g;
+      }
+      return 0;
+    }
+
+    function parseUnitCount(str, unitRe, fallback = 1) {
+      const s = String(str || '');
+      const m = s.match(new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:[–-]\\s*(\\d+(?:\\.\\d+)?))?\\s*(?:×\\s*)?(?:small\\s+|large\\s+|big\\s+|medium\\s+)?${unitRe}`, 'i'));
+      if (m) return parseFloat(m[2] || m[1]);
+      return fallback;
+    }
+
+    function formatGrams(g) {
+      if (g >= 1000) {
+        const kg = Math.round((g / 1000) * 100) / 100;
+        return `~${kg} kg`;
+      }
+      return `~${Math.round(g)}g`;
+    }
+
+    function normalizeShoppingEntries(ing) {
+      const rawItem = String(ing.item || '').trim();
+      const rawQty = String(ing.qty || '').trim();
+      const lower = rawItem.toLowerCase();
+      const qtyLower = rawQty.toLowerCase();
+
+      // Always ignore eggs (user always has them at home)
+      if (isIgnoredEggIngredient(rawItem)) {
+        return { skippedEgg: true, items: [], pantry: [] };
+      }
+
+      // Pure pantry seasoning/condiment lines -> move to compact Pantry Check
+      if (
+        qtyLower === 'pantry' ||
+        qtyLower === 'pantry / fridge' ||
+        qtyLower === 'produce / pantry' ||
+        /^(soy sauce|garlic & italian|garlic butter|garlic, butter|olive oil|dijon mustard|dried marjoram|cumin,|balsamic glaze|cornstarch,|chicken broth,|tomato paste &|jarred horseradish|sesame seeds|lemon, garlic, dijon)/i.test(lower)
+      ) {
+        // Extract clean pantry staple tags without doubling
+        const pantryTags = [];
+        if (/soy sauce/i.test(lower)) pantryTags.push('Soy sauce');
+        if (/olive oil/i.test(lower)) pantryTags.push('Olive oil');
+        if (/sesame oil/i.test(lower)) pantryTags.push('Sesame oil');
+        if (/sesame seeds/i.test(lower)) pantryTags.push('Sesame seeds');
+        if (/rice vinegar/i.test(lower)) pantryTags.push('Rice vinegar');
+        if (/balsamic/i.test(lower)) pantryTags.push('Balsamic glaze');
+        if (/mustard|dijon/i.test(lower)) pantryTags.push('Dijon mustard');
+        if (/horseradish|chrzan/i.test(lower)) pantryTags.push('Horseradish (chrzan)');
+        if (/gochujang/i.test(lower)) pantryTags.push('Gochujang');
+        if (/sriracha/i.test(lower)) pantryTags.push('Sriracha');
+        if (/honey|mirin/i.test(lower)) pantryTags.push('Honey');
+        if (/paprika|marjoram|cumin|oregano|herbs|rosemary|chili/i.test(lower)) pantryTags.push('Spices & dried herbs');
+        if (/butter/i.test(lower)) pantryTags.push('Butter');
+        if (/broth/i.test(lower)) pantryTags.push('Chicken broth');
+        if (/cornstarch/i.test(lower)) pantryTags.push('Cornstarch');
+        if (/tomato paste/i.test(lower)) pantryTags.push('Tomato paste');
+        if (/parmigiano|parmesan/i.test(lower)) {
+          return { skippedEgg: false, items: [{ key: 'parmesan', aisle: 'Dairy', name: 'Parmigiano Reggiano', kind: 'grams', grams: 40, count: 1, unit: 'pack' }], pantry: pantryTags };
+        }
+        if (/scallion/i.test(lower)) {
+          return { skippedEgg: false, items: [{ key: 'scallions', aisle: 'Produce', name: 'Chives / Scallions', kind: 'count', count: 1, unit: 'bunch' }], pantry: pantryTags };
+        }
+        if (/cucumber/i.test(lower)) {
+          return { skippedEgg: false, items: [{ key: 'cucumber', aisle: 'Produce', name: 'Cucumber', kind: 'count', count: 1, unit: 'pc' }], pantry: pantryTags };
+        }
+        return { skippedEgg: false, items: [], pantry: pantryTags.length ? pantryTags : [rawItem] };
+      }
+
+      // ---- MEAT & FISH (canonical + summed grams & packs) ----
+      if (/chicken breast|pier[sś].*kurczak/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || parseGramsFromText(rawItem) || 450;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'chicken-breast', aisle: 'Meat & Fish', name: 'Chicken breast', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/chicken thighs?|udk/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 500;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'chicken-thighs', aisle: 'Meat & Fish', name: 'Skinless chicken thighs', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/pork neck|karkówk/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 550;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'pork-neck', aisle: 'Meat & Fish', name: 'Pork neck (karkówka)', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/minced pork|wieprzowin.*mielon/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 500;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'pork-mince', aisle: 'Meat & Fish', name: 'Minced pork (wieprzowina mielona)', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/beef mince|wołowin.*mielon/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 500;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'beef-mince', aisle: 'Meat & Fish', name: 'Lean beef mince', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/beef stew|gulaszow/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 500;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'beef-stew', aisle: 'Meat & Fish', name: 'Beef stew chunks', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/sirloin|striploin|flank steak|minute.*steak|rump.*steak|beef steak/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 450;
+        const steaks = parseUnitCount(rawQty, 'steaks?', 2);
+        return { skippedEgg: false, items: [{ key: 'beef-steak', aisle: 'Meat & Fish', name: 'Beef steaks (sirloin / rump)', kind: 'grams', grams: g, count: steaks, unit: 'steak' }], pantry: [] };
+      }
+      if (/ground turkey|mielon.*indyk/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 500;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'ground-turkey', aisle: 'Meat & Fish', name: 'Ground turkey breast', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/roasted turkey|turkey breast.*deli|turkey.*slice/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 220;
+        const packs = parseUnitCount(rawQty, 'packs?', 2);
+        return { skippedEgg: false, items: [{ key: 'deli-turkey', aisle: 'Meat & Fish', name: 'Sliced turkey breast (deli)', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/bresaola|roast beef/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 220;
+        const packs = parseUnitCount(rawQty, 'packs?', 2);
+        return { skippedEgg: false, items: [{ key: 'deli-beef', aisle: 'Meat & Fish', name: 'Sliced lean roast beef / bresaola', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/smoked salmon|wędzon.*łoso/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 200;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'smoked-salmon', aisle: 'Meat & Fish', name: 'Cold-smoked salmon', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/fresh salmon|salmon fillet/i.test(lower)) {
+        const g = parseGramsFromText(rawItem) || parseGramsFromText(rawQty) || 400;
+        const fillets = parseUnitCount(rawQty, 'fillets?', 2);
+        return { skippedEgg: false, items: [{ key: 'fresh-salmon', aisle: 'Meat & Fish', name: 'Fresh salmon fillets', kind: 'grams', grams: g, count: fillets, unit: 'fillet' }], pantry: [] };
+      }
+      if (/\bcod\b|white fish|dorsz/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 450;
+        const packs = parseUnitCount(rawQty, 'packs?', 1);
+        return { skippedEgg: false, items: [{ key: 'white-fish', aisle: 'Meat & Fish', name: 'Cod / white fish fillets', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/prawn|shrimp|krewetk/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 450;
+        const packs = parseUnitCount(rawQty, 'packs?', 2);
+        return { skippedEgg: false, items: [{ key: 'shrimp', aisle: 'Meat & Fish', name: 'King prawns / shrimp', kind: 'grams', grams: g, count: packs, unit: 'pack' }], pantry: [] };
+      }
+      if (/\btuna\b|tuńczyk/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 240;
+        const cans = parseUnitCount(rawQty, 'cans?', 2);
+        return { skippedEgg: false, items: [{ key: 'tuna', aisle: 'Meat & Fish', name: 'Canned tuna in brine', kind: 'grams', grams: g, count: cans, unit: 'can' }], pantry: [] };
+      }
+
+      // ---- DAIRY (canonical + summed tubs/blocks/grams) ----
+      if (/cottage cheese|serek wiejski/i.test(lower)) {
+        const tubs = parseUnitCount(rawQty, 'tubs?', 1);
+        const g = parseGramsFromText(rawQty) || (tubs * 200);
+        return { skippedEgg: false, items: [{ key: 'cottage-cheese', aisle: 'Dairy', name: 'Cottage cheese (serek wiejski)', kind: 'grams', grams: g, count: tubs, unit: 'tub' }], pantry: [] };
+      }
+      if (/\bskyr\b|greek yogurt/i.test(lower)) {
+        const items = [];
+        const tubs = /tbsp/i.test(rawQty) ? 0.5 : parseUnitCount(rawQty, 'tubs?', 1);
+        const g = /tbsp/i.test(rawQty) ? 60 : (parseGramsFromText(rawQty) || Math.round(tubs * 150));
+        items.push({ key: 'skyr', aisle: 'Dairy', name: 'Natural skyr / thick Greek yogurt', kind: 'grams', grams: g, count: tubs, unit: 'tub' });
+        if (/parmesan|parmigiano/i.test(lower)) {
+          const pg = (rawQty.match(/\+\s*(\d+)\s*g/i) ? parseInt(rawQty.match(/\+\s*(\d+)\s*g/i)[1], 10) : 35);
+          items.push({ key: 'parmesan', aisle: 'Dairy', name: 'Parmigiano Reggiano', kind: 'grams', grams: pg, count: 1, unit: 'pack' });
+        }
+        if (/dill/i.test(lower)) items.push({ key: 'dill', aisle: 'Produce', name: 'Fresh dill', kind: 'count', count: 1, unit: 'bunch' });
+        if (/pickle/i.test(lower)) items.push({ key: 'pickles', aisle: 'Pantry & Staples', name: 'Pickled cucumbers (ogórki kiszone)', kind: 'once', count: 1, unit: 'jar' });
+        return { skippedEgg: false, items, pantry: [] };
+      }
+      if (/twaróg|curd cheese/i.test(lower)) {
+        const blocks = parseUnitCount(rawQty, 'blocks?', 1);
+        const g = parseGramsFromText(rawQty) || (blocks * 250);
+        return { skippedEgg: false, items: [{ key: 'twarog', aisle: 'Dairy', name: 'Polish twaróg (curd cheese)', kind: 'grams', grams: g, count: blocks, unit: 'block' }], pantry: [] };
+      }
+      if (/mozzarella/i.test(lower)) {
+        const balls = parseUnitCount(rawQty, 'balls?', 1);
+        const g = parseGramsFromText(rawQty) || (balls * 125);
+        return { skippedEgg: false, items: [{ key: 'mozzarella', aisle: 'Dairy', name: 'Light mozzarella', kind: 'grams', grams: g, count: balls, unit: 'ball' }], pantry: [] };
+      }
+      if (/parmigiano|parmesan/i.test(lower)) {
+        const items = [{ key: 'parmesan', aisle: 'Dairy', name: 'Parmigiano Reggiano', kind: 'grams', grams: parseGramsFromText(rawQty) || 50, count: 1, unit: 'pack' }];
+        if (/basil/i.test(lower)) items.push({ key: 'fresh-herbs', aisle: 'Produce', name: 'Fresh basil / parsley / cilantro', kind: 'count', count: 1, unit: 'bunch' });
+        return { skippedEgg: false, items, pantry: [] };
+      }
+      if (/\bfeta\b/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'feta', aisle: 'Dairy', name: 'Light feta cheese', kind: 'grams', grams: parseGramsFromText(rawQty) || 80, count: 1, unit: 'block' }], pantry: [] };
+      }
+      if (/halloumi/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'halloumi', aisle: 'Dairy', name: 'Light halloumi cheese', kind: 'grams', grams: parseGramsFromText(rawQty) || 200, count: 1, unit: 'block' }], pantry: [] };
+      }
+      if (/tofu/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'tofu', aisle: 'Dairy', name: 'Smoked tofu', kind: 'grams', grams: parseGramsFromText(rawQty) || 180, count: 1, unit: 'block' }], pantry: [] };
+      }
+
+      // ---- PANTRY & BREAD (canonical + summed mugs / slices / grams / cans) ----
+      if (/sourdough|rye.*bread|ciabatta|chleb/i.test(lower)) {
+        const slices = /loaf/i.test(rawQty) ? 10 : parseUnitCount(rawQty, 'slices?', 6);
+        const items = [{ key: 'bread', aisle: 'Pantry & Staples', name: 'Sourdough / rye bread', kind: 'bread', count: slices, unit: 'slice' }];
+        if (/garlic/i.test(lower)) items.push({ key: 'garlic', aisle: 'Produce', name: 'Garlic', kind: 'once', count: 1, unit: 'bulb' });
+        return { skippedEgg: false, items, pantry: [] };
+      }
+      if (/\brice\b|ryż/i.test(lower) && !/rice paper|rice noodle|rice vinegar/i.test(lower)) {
+        const mugs = parseUnitCount(rawQty, '(?:mugs?|cups?|pouches?)', 1);
+        return { skippedEgg: false, items: [{ key: 'rice', aisle: 'Pantry & Staples', name: 'Rice (jasmine / basmati)', kind: 'rice', count: mugs, unit: 'mug' }], pantry: [] };
+      }
+      if (/spaghetti|penne|orzo|rigatoni|tagliatelle|linguine|pasta|makaron/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 200;
+        return { skippedEgg: false, items: [{ key: 'pasta', aisle: 'Pantry & Staples', name: 'Pasta', kind: 'grams', grams: g, count: 1, unit: 'pack' }], pantry: [] };
+      }
+      if (/passata/i.test(lower)) {
+        const bottles = parseUnitCount(rawQty, 'bottles?', 1);
+        const ml = parseGramsFromText(rawQty) || (bottles * 500);
+        const items = [{ key: 'passata', aisle: 'Pantry & Staples', name: 'Tomato passata', kind: 'ml', grams: ml, count: bottles, unit: 'bottle' }];
+        if (/basil/i.test(lower)) items.push({ key: 'fresh-herbs', aisle: 'Produce', name: 'Fresh basil / parsley / cilantro', kind: 'count', count: 1, unit: 'bunch' });
+        return { skippedEgg: false, items, pantry: [] };
+      }
+      if (/cannellini|white beans/i.test(lower)) {
+        const cans = parseUnitCount(rawQty, 'cans?', 1);
+        return { skippedEgg: false, items: [{ key: 'white-beans', aisle: 'Pantry & Staples', name: 'Canned white / cannellini beans', kind: 'count', count: cans, unit: 'can' }], pantry: [] };
+      }
+      if (/black beans/i.test(lower)) {
+        const cans = parseUnitCount(rawQty, 'cans?', 1);
+        return { skippedEgg: false, items: [{ key: 'black-beans', aisle: 'Pantry & Staples', name: 'Canned black beans', kind: 'count', count: cans, unit: 'can' }], pantry: [] };
+      }
+      if (/tortilla|flatbread/i.test(lower)) {
+        const wraps = parseUnitCount(rawQty, '(?:wraps?|flatbreads?|tortillas?)', 3);
+        return { skippedEgg: false, items: [{ key: 'tortillas', aisle: 'Pantry & Staples', name: 'Whole-wheat tortillas / flatbreads', kind: 'count', count: wraps, unit: 'wrap' }], pantry: [] };
+      }
+      if (/pita/i.test(lower)) {
+        const pitas = parseUnitCount(rawQty, 'pitas?', 3);
+        return { skippedEgg: false, items: [{ key: 'pitas', aisle: 'Pantry & Staples', name: 'Whole-wheat pitas', kind: 'count', count: pitas, unit: 'pita' }], pantry: [] };
+      }
+      if (/buckwheat|kasza/i.test(lower)) {
+        const g = parseGramsFromText(rawQty) || 200;
+        const sachets = parseUnitCount(rawQty, 'sachets?', 2);
+        return { skippedEgg: false, items: [{ key: 'buckwheat', aisle: 'Pantry & Staples', name: 'Buckwheat groats (kasza gryczana)', kind: 'grams', grams: g, count: sachets, unit: 'sachet' }], pantry: [] };
+      }
+      if (/coconut milk/i.test(lower)) {
+        const cans = parseUnitCount(rawQty, 'cans?', 1);
+        return { skippedEgg: false, items: [{ key: 'coconut-milk', aisle: 'Pantry & Staples', name: 'Light coconut milk', kind: 'count', count: cans, unit: 'can' }], pantry: [] };
+      }
+      if (/sun-dried tomato/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'sundried-tomatoes', aisle: 'Pantry & Staples', name: 'Sun-dried tomatoes (jar)', kind: 'once', count: 1, unit: 'jar' }], pantry: [] };
+      }
+      if (/thai red curry/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'red-curry-paste', aisle: 'Pantry & Staples', name: 'Thai red curry paste', kind: 'once', count: 1, unit: 'jar' }], pantry: [] };
+      }
+      if (/olives|capers/i.test(lower)) {
+        return { skippedEgg: false, items: [{ key: 'olives-capers', aisle: 'Pantry & Staples', name: 'Kalamata olives & capers', kind: 'once', count: 1, unit: 'jar' }], pantry: [] };
+      }
+      if (/tomato salsa/i.test(lower)) {
+        const items = [{ key: 'salsa', aisle: 'Pantry & Staples', name: 'Tomato salsa', kind: 'once', count: 1, unit: 'jar' }];
+        if (/lime/i.test(lower)) items.push({ key: 'citrus', aisle: 'Produce', name: 'Lemons / Limes', kind: 'count', count: 1, unit: 'pc' });
+        return { skippedEgg: false, items, pantry: [] };
+      }
+
+      // ---- PRODUCE (decompose combo strings so veggies NEVER double!) ----
+      if (ing.aisle === 'Produce' || /pickled cucumber|ogórki kiszone/i.test(lower)) {
+        const found = [];
+        if (/potato|ziemniak/i.test(lower)) {
+          const g = parseGramsFromText(rawQty) || (parseUnitCount(rawQty, 'potatoes?', 3) * 180);
+          found.push({ key: 'potatoes', aisle: 'Produce', name: 'Potatoes (baby / medium)', kind: 'grams', grams: g, count: 1, unit: 'bag' });
+        }
+        if (/pickled cucumber|ogórki kiszone/i.test(lower)) {
+          found.push({ key: 'pickles', aisle: 'Pantry & Staples', name: 'Pickled cucumbers (ogórki kiszone)', kind: 'once', count: 1, unit: 'jar' });
+        } else if (/cucumber|ogórek/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'cucumbers?', 1);
+          found.push({ key: 'cucumber', aisle: 'Produce', name: 'Fresh cucumbers', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/cherry tomato/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'punnets?', 1);
+          found.push({ key: 'cherry-tomatoes', aisle: 'Produce', name: 'Cherry tomatoes', kind: 'count', count: cnt, unit: 'punnet' });
+        } else if (/tomato|pomidor/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'tomatoes?', 2);
+          found.push({ key: 'tomatoes', aisle: 'Produce', name: 'Fresh tomatoes', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/arugula|rukola|lettuce|mixed greens|slaw|surówka/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, '(?:bags?|heads?|hearts?|packs?)', 1);
+          found.push({ key: 'salad-greens', aisle: 'Produce', name: 'Arugula / Lettuce / Salad greens', kind: 'count', count: cnt, unit: 'bag' });
+        }
+        if (/spinach|szpinak/i.test(lower)) {
+          const g = parseGramsFromText(rawQty) || 200;
+          found.push({ key: 'spinach', aisle: 'Produce', name: 'Baby spinach', kind: 'grams', grams: g, count: 1, unit: 'bag' });
+        }
+        if (/roasted red pepper/i.test(lower)) {
+          found.push({ key: 'roasted-peppers', aisle: 'Pantry & Staples', name: 'Jarred roasted red peppers', kind: 'once', count: 1, unit: 'jar' });
+        } else if (/bell pepper|papryk/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'peppers?', 1);
+          found.push({ key: 'bell-peppers', aisle: 'Produce', name: 'Bell peppers', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/mushroom|pieczark/i.test(lower)) {
+          const g = parseGramsFromText(rawQty) || 250;
+          found.push({ key: 'mushrooms', aisle: 'Produce', name: 'Mushrooms (pieczarki)', kind: 'grams', grams: g, count: 1, unit: 'punnet' });
+        }
+        if (/pak choi|bok choy/i.test(lower)) {
+          found.push({ key: 'pak-choi', aisle: 'Produce', name: 'Pak choi / tenderstem broccoli', kind: 'count', count: 1, unit: 'pack' });
+        } else if (/broccoli/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'heads?', 1);
+          found.push({ key: 'broccoli', aisle: 'Produce', name: 'Broccoli', kind: 'count', count: cnt, unit: 'head' });
+        }
+        if (/green beans|asparagus/i.test(lower)) {
+          const g = parseGramsFromText(rawQty) || 350;
+          found.push({ key: 'green-beans', aisle: 'Produce', name: 'Green beans / asparagus', kind: 'grams', grams: g, count: 1, unit: 'bag' });
+        }
+        if (/edamame/i.test(lower)) {
+          const g = parseGramsFromText(rawQty) || 300;
+          found.push({ key: 'edamame', aisle: 'Produce', name: 'Frozen shelled edamame', kind: 'grams', grams: g, count: 1, unit: 'bag' });
+        }
+        if (/zucchini|cukini/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'zucchinis?', 1);
+          found.push({ key: 'zucchini', aisle: 'Produce', name: 'Zucchini', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/onion|cebul/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, '(?:onions?|medium)', 1);
+          found.push({ key: 'onions', aisle: 'Produce', name: 'Onions (yellow / red)', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/carrot|marchew/i.test(lower)) {
+          const cnt = parseUnitCount(rawQty, 'carrots?', 1);
+          found.push({ key: 'carrots', aisle: 'Produce', name: 'Carrots', kind: 'count', count: cnt, unit: 'pc' });
+        }
+        if (/celery/i.test(lower)) {
+          found.push({ key: 'celery', aisle: 'Produce', name: 'Celery stalks', kind: 'once', count: 1, unit: 'pack' });
+        }
+        if (/radish|rzodkiewk/i.test(lower)) {
+          found.push({ key: 'radishes', aisle: 'Produce', name: 'Radishes', kind: 'count', count: 1, unit: 'bunch' });
+        }
+        if (/chive|scallion|szczypior/i.test(lower)) {
+          found.push({ key: 'scallions', aisle: 'Produce', name: 'Chives / Scallions', kind: 'once', count: 1, unit: 'bunch' });
+        }
+        if (/\bdill\b|koper/i.test(lower)) {
+          found.push({ key: 'dill', aisle: 'Produce', name: 'Fresh dill', kind: 'once', count: 1, unit: 'bunch' });
+        }
+        if (/basil|parsley|cilantro/i.test(lower)) {
+          found.push({ key: 'fresh-herbs', aisle: 'Produce', name: 'Fresh basil / parsley / cilantro', kind: 'once', count: 1, unit: 'bunch' });
+        }
+        if (/avocado/i.test(lower)) {
+          found.push({ key: 'avocado', aisle: 'Produce', name: 'Ripe avocado', kind: 'count', count: 1, unit: 'pc' });
+        }
+        if (/ginger/i.test(lower)) {
+          found.push({ key: 'ginger', aisle: 'Produce', name: 'Fresh ginger', kind: 'once', count: 1, unit: 'thumb' });
+        }
+        if (/garlic/i.test(lower) && !/garlic powder/i.test(lower)) {
+          found.push({ key: 'garlic', aisle: 'Produce', name: 'Garlic', kind: 'once', count: 1, unit: 'bulb' });
+        }
+        if (/lemon|lime/i.test(lower)) {
+          found.push({ key: 'citrus', aisle: 'Produce', name: 'Lemons / Limes', kind: 'count', count: 1, unit: 'pc' });
+        }
+        if (found.length) return { skippedEgg: false, items: found, pantry: [] };
+      }
+
+      // Fallback for custom craving ingredients (keep clean & deduplicated by lowercase name)
+      const fallbackAisle = ['Meat & Fish', 'Dairy', 'Produce', 'Pantry & Staples'].includes(ing.aisle)
+        ? ing.aisle
+        : ing.aisle === 'Dairy & Eggs' ? 'Dairy' : 'Pantry & Staples';
+      const fallbackKey = rawItem.toLowerCase().replace(/\s*\([^)]*\)/g, '').trim();
+      const customQtyMatch = rawQty.match(/^(\d+(?:\.\d+)?)\s*×\s*(.+)$/);
+      if (customQtyMatch) {
+        return {
+          skippedEgg: false,
+          items: [{ key: fallbackKey, aisle: fallbackAisle, name: rawItem.split('(')[0].trim(), kind: 'customCount', count: parseFloat(customQtyMatch[1]), unit: customQtyMatch[2].trim() }],
+          pantry: []
+        };
+      }
+      return {
+        skippedEgg: false,
+        items: [{ key: fallbackKey, aisle: fallbackAisle, name: rawItem, kind: 'raw', rawQty }],
+        pantry: []
+      };
+    }
+
+    function formatCompressedQty(entry) {
+      const plural = (n, u) => {
+        const rounded = Math.round(n * 10) / 10;
+        if (rounded === 1) return `1 ${u}`;
+        if (u === 'bunch') return `${rounded} bunches`;
+        if (u === 'pc') return `${rounded} pcs`;
+        return `${rounded} ${u}s`;
+      };
+
+      if (entry.kind === 'grams') {
+        const gLabel = formatGrams(entry.grams);
+        if (entry.count > 0 && entry.unit) {
+          const packCount = Math.ceil(entry.count);
+          return `${gLabel} (${plural(packCount, entry.unit)})`;
+        }
+        return gLabel;
+      }
+      if (entry.kind === 'ml') {
+        const lLabel = entry.grams >= 1000 ? `${Math.round((entry.grams / 1000) * 10) / 10}L` : `${entry.grams}ml`;
+        return `${plural(Math.ceil(entry.count), entry.unit)} (${lLabel})`;
+      }
+      if (entry.kind === 'bread') {
+        const slices = Math.round(entry.count);
+        const loaves = Math.max(1, Math.ceil(slices / 14));
+        return `${slices} slices (~${loaves} ${loaves === 1 ? 'loaf' : 'loaves'})`;
+      }
+      if (entry.kind === 'rice') {
+        const mugs = Math.round(entry.count * 10) / 10;
+        const dryG = Math.round(mugs * 180);
+        return `${plural(mugs, 'mug')} (~${dryG}g dry)`;
+      }
+      if (entry.kind === 'once') {
+        const pluralUnit = entry.unit === 'bunch' ? 'bunches' : `${entry.unit}s`;
+        return entry.mealCount > 2 ? `1–2 ${pluralUnit}` : `1 ${entry.unit}`;
+      }
+      if (entry.kind === 'count') {
+        const c = Math.ceil(entry.count);
+        return plural(c, entry.unit);
+      }
+      if (entry.kind === 'customCount') {
+        const c = Math.round(entry.count * 10) / 10;
+        return `${c} × ${entry.unit}`;
+      }
+      const uniqueRaw = [...new Set(entry.rawQtys.filter(Boolean))];
+      if (uniqueRaw.length === 1) return entry.mealCount > 1 ? `${entry.mealCount}× ${uniqueRaw[0]}` : uniqueRaw[0];
+      return uniqueRaw.join(' + ');
+    }
+
     function buildShoppingList() {
       const grouped = {
         'Meat & Fish': {},
-        'Dairy & Eggs': {},
+        'Dairy': {},
         'Produce': {},
         'Pantry & Staples': {}
       };
+      const pantrySet = new Set();
+      let skippedEggsCount = 0;
 
       getOrderedDayIndices().forEach(idx => {
         const day = state.week[idx];
@@ -3228,49 +3667,56 @@
         }
 
         mealEntries.forEach(({ recipe, dayName }) => {
+          let mealHadEggs = false;
           recipe.ingredients.forEach(ing => {
-            const aisle = grouped[ing.aisle] ? ing.aisle : 'Pantry & Staples';
-            const key = ing.item.toLowerCase().trim();
-            if (!grouped[aisle][key]) {
-              grouped[aisle][key] = {
-                key: `${aisle}::${key}`,
-                item: ing.item,
-                occurrences: [],
-                days: new Set()
-              };
+            const norm = normalizeShoppingEntries(ing);
+            if (norm.skippedEgg) {
+              mealHadEggs = true;
+              return;
             }
-            grouped[aisle][key].occurrences.push(ing.qty);
-            grouped[aisle][key].days.add(dayName);
+            norm.pantry.forEach(p => pantrySet.add(p));
+            norm.items.forEach(it => {
+              const aisle = grouped[it.aisle] ? it.aisle : 'Pantry & Staples';
+              const mapKey = it.key;
+              if (!grouped[aisle][mapKey]) {
+                grouped[aisle][mapKey] = {
+                  key: `${aisle}::${mapKey}`,
+                  item: it.name,
+                  kind: it.kind,
+                  grams: 0,
+                  count: 0,
+                  unit: it.unit || '',
+                  rawQtys: [],
+                  mealCount: 0,
+                  days: new Set()
+                };
+              }
+              const bucket = grouped[aisle][mapKey];
+              if (it.grams) bucket.grams += it.grams;
+              if (it.count) bucket.count += it.count;
+              if (it.rawQty) bucket.rawQtys.push(it.rawQty);
+              bucket.mealCount += 1;
+              bucket.days.add(dayName);
+            });
           });
+          if (mealHadEggs) skippedEggsCount += 1;
         });
       });
 
       const sections = Object.entries(grouped).map(([aisle, map]) => {
-        const items = Object.values(map).map(entry => {
-          const count = entry.occurrences.length;
-          const uniqueQtys = [...new Set(entry.occurrences)];
-          let summaryQty = uniqueQtys[0];
-          if (count > 1) {
-            if (uniqueQtys.length === 1 && uniqueQtys[0] !== 'Pantry') {
-              summaryQty = `${count}× (${uniqueQtys[0]})`;
-            } else if (uniqueQtys[0] === 'Pantry') {
-              summaryQty = `Pantry (${count} meals)`;
-            } else {
-              summaryQty = entry.occurrences.join(' + ');
-            }
-          }
-          return {
-            key: entry.key,
-            item: entry.item,
-            qty: summaryQty,
-            days: [...entry.days].join(', ')
-          };
-        }).sort((a, b) => a.item.localeCompare(b.item));
+        const items = Object.values(map).map(entry => ({
+          key: entry.key,
+          item: entry.item,
+          qty: formatCompressedQty(entry),
+          mealCount: entry.mealCount,
+          days: [...entry.days].join(', ')
+        })).sort((a, b) => a.item.localeCompare(b.item));
         return { aisle, items };
       }).filter(s => s.items.length > 0);
 
+      const pantryItems = [...pantrySet].sort((a, b) => a.localeCompare(b));
       const totalCount = sections.reduce((sum, s) => sum + s.items.length, 0);
-      return { sections, totalCount };
+      return { sections, pantryItems, totalCount, skippedEggsCount };
     }
 
     // =========================================================================
@@ -4647,14 +5093,16 @@
 
     // ---------- TAB 3: SHOPPING LIST ----------
     function renderShopping() {
-      const { sections, totalCount } = buildShoppingList();
+      const { sections, pantryItems, totalCount, skippedEggsCount } = buildShoppingList();
       const checkedCount = sections.reduce((acc, s) => acc + s.items.filter(i => state.checkedShopping[i.key]).length, 0);
+      const orderedDays = getOrderedDayIndices();
+      const rangeLabel = `${DAYS[orderedDays[0]]}–${DAYS[orderedDays[6]]}`;
 
-      if (totalCount === 0) {
+      if (totalCount === 0 && pantryItems.length === 0) {
         return `
           <div class="p-8 rounded-xl bg-[var(--card)] border border-[var(--border)] text-center space-y-2">
             <p class="text-sm font-medium">No meals chosen yet for this week.</p>
-            <p class="text-xs text-[var(--muted-foreground)]">Pick meals on the Weekly Menu tab to automatically generate a package-based grocery list.</p>
+            <p class="text-xs text-[var(--muted-foreground)]">Pick meals on the Plan Day tab to automatically generate your compressed grocery list.</p>
           </div>
         `;
       }
@@ -4663,7 +5111,7 @@
         <section class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] space-y-3">
           <div class="flex items-center justify-between pb-2 border-b border-[var(--card-border)]">
             <h3 class="font-semibold text-sm">${sec.aisle}</h3>
-            <span class="text-xs text-[var(--muted-foreground)]">${sec.items.length} items</span>
+            <span class="text-xs text-[var(--muted-foreground)]">${sec.items.length} item${sec.items.length === 1 ? '' : 's'}</span>
           </div>
           <ul class="divide-y divide-[var(--card-border)]">
             ${sec.items.map(it => {
@@ -4673,11 +5121,13 @@
                   <label class="flex items-start gap-2.5 cursor-pointer min-w-0">
                     <input type="checkbox" data-shop-check="${escapeHtml(it.key)}" ${checked ? 'checked' : ''} class="mt-0.5 accent-[var(--primary)] shrink-0" />
                     <div class="min-w-0 ${checked ? 'line-through opacity-50' : ''}">
-                      <div class="text-xs sm:text-sm font-medium">${escapeHtml(it.item)}</div>
-                      <div class="text-xs text-[var(--muted-foreground)]">For: ${escapeHtml(it.days)}</div>
+                      <div class="text-xs sm:text-sm font-semibold">${escapeHtml(it.item)}</div>
+                      <div class="text-xs text-[var(--muted-foreground)]">
+                        ${it.mealCount > 1 ? `<span class="text-[var(--primary)] font-semibold">${it.mealCount} meals</span> • ` : ''}${escapeHtml(it.days)}
+                      </div>
                     </div>
                   </label>
-                  <span class="text-xs font-mono shrink-0 px-2 py-0.5 rounded-md bg-[var(--secondary)] text-[var(--secondary-foreground)] ${checked ? 'opacity-50' : ''}">${escapeHtml(it.qty)}</span>
+                  <span class="text-xs font-mono font-semibold shrink-0 px-2.5 py-1 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] ${checked ? 'opacity-50' : ''}">${escapeHtml(it.qty)}</span>
                 </li>
               `;
             }).join('')}
@@ -4685,21 +5135,39 @@
         </section>
       `).join('');
 
+      const pantryHtml = pantryItems.length ? `
+        <section class="p-4 rounded-xl bg-[var(--card)] border border-dashed border-[var(--border)] space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-semibold text-xs sm:text-sm text-[var(--muted-foreground)]">Pantry Staples Check (probably already at home)</h3>
+            <span class="text-xs text-[var(--muted-foreground)]">${pantryItems.length} staples</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${pantryItems.map(p => `
+              <span class="px-2.5 py-1 rounded-lg bg-[var(--content)] border border-[var(--card-border)] text-xs text-[var(--muted-foreground)]">${escapeHtml(p)}</span>
+            `).join('')}
+          </div>
+        </section>
+      ` : '';
+
       return `
         <div class="space-y-4">
           <div class="p-4 rounded-xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="text-base font-semibold">Weekly Grocery List (Whole Packs &amp; Units)</h2>
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-base font-semibold">Compressed Grocery List (${rangeLabel})</h2>
+                <span class="text-xs px-2 py-0.5 rounded-full tint-success text-[var(--success)] font-bold">No duplicates • Totals summed</span>
+                <span class="text-xs px-2 py-0.5 rounded-full bg-[var(--secondary)] text-[var(--secondary-foreground)] font-semibold">Eggs skipped${skippedEggsCount > 0 ? ` (${skippedEggsCount} meals)` : ''}</span>
+              </div>
               <p class="text-xs text-[var(--muted-foreground)]">
-                Built from your selected Mon–Sun meals — shop by standard supermarket packs, zero food weighing required.
+                Combined across all chosen meals — repeated ingredients are merged with total amounts noted.
                 <strong class="text-[var(--foreground)]">${checkedCount}/${totalCount} checked</strong>
               </p>
             </div>
             <div class="flex items-center gap-2">
-              <button id="btn-copy-shopping" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+              <button id="btn-copy-shopping" class="px-3 py-2 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:opacity-90 cursor-pointer">
                 Copy List
               </button>
-              <button id="btn-clear-checked" class="px-3 py-2 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-medium hover:opacity-90 cursor-pointer">
+              <button id="btn-clear-checked" class="px-3 py-2 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-semibold hover:opacity-90 cursor-pointer">
                 Uncheck All
               </button>
             </div>
@@ -4708,6 +5176,7 @@
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             ${sectionHtml}
           </div>
+          ${pantryHtml}
         </div>
       `;
     }
